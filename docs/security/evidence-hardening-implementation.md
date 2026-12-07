@@ -1,5 +1,39 @@
 # Endurecimiento implementado de evidencias PDF
 
+## Actualizacion: preservacion ante nombres repetidos
+
+Los tres puntos de carga en `PanelController` usaban el nombre original con
+`storeAs`. Comprobar existencia solo para impedir el borrado compensatorio no
+evitaba sobrescribir previamente el contenido. La transaccion SQL no recupera
+ese contenido.
+
+Ahora cada carga usa `UploadedFile::hashName()` (nombre aleatorio generado por
+Laravel y extension derivada del tipo detectado), conservando disco `public`,
+carpetas y referencias relativas. Si la ruta generada ya existe, se rechaza la
+carga sin escribir. No se renombran, eliminan ni migran archivos historicos.
+La descarga sigue usando la ruta registrada; los archivos nuevos tendran nombre
+generado tambien al descargarse.
+
+Se conserva la ruta prevista antes de escribir para compensar tambien escrituras
+parciales. Un retorno `false` impide invocar la operacion de negocio. Rechazos y
+excepciones eliminan solo la carga nueva; las rutas preexistentes se preservan.
+Los fallos de limpieza se reportan sin sustituir el error original.
+
+`EvidencePreservationTest` usa disco simulado y repositorios dobles, prohibe
+conexiones de BD y cubre los tres flujos con exito, rechazo, excepcion de negocio,
+retorno false, excepcion de escritura parcial y colision; tambien dos cargas
+sucesivas con igual nombre. Las pruebas existentes comprueban ahora la ruta
+generada, incluida su asociacion al mantenimiento y evento.
+
+Limites: la aleatoriedad reduce colisiones concurrentes, pero el chequeo previo
+no es una primitiva atomica de filesystem. Una interrupcion del proceso o fallo
+fisico que impida compensar todavia puede dejar un archivo huerfano. No se agrega
+limpieza automatica, versionado ni almacenamiento privado. Las siguientes
+secciones conservan la descripcion de la primera fase y sus resultados historicos.
+
+Fuentes: [Laravel 11, cargas de archivos](https://laravel.com/docs/11.x/filesystem#file-uploads)
+y [OWASP, seguridad de archivos](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
+
 ## Objetivo del cambio
 
 El problema identificado era que un PDF podia guardarse correctamente en el

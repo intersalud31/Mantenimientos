@@ -813,10 +813,7 @@ class PanelController extends Controller
 
         /** @var UploadedFile $pdf */
         $pdf = $request->file('constancia_pdf');
-        $nombreArchivo = basename((string) $pdf->getClientOriginalName());
-        if ($nombreArchivo === '') {
-            $nombreArchivo = 'constancia.pdf';
-        }
+        $nombreArchivo = $pdf->hashName();
 
         $rutaDestino = 'constancias/' . (int) $data['mantenimiento_id'] . '/' . $nombreArchivo;
         $disco = Storage::disk('public');
@@ -824,11 +821,19 @@ class PanelController extends Controller
         $rutaRelativa = '';
 
         try {
-            $rutaRelativa = $pdf->storeAs(
+            if ($rutaPreexistente) {
+                throw new \RuntimeException('La ruta de evidencia ya existe.');
+            }
+            $rutaRelativa = $rutaDestino;
+            $rutaGuardada = $pdf->storeAs(
                 'constancias/' . (int) $data['mantenimiento_id'],
                 $nombreArchivo,
                 'public'
             );
+
+            if ($rutaGuardada === false) {
+                throw new \RuntimeException('No fue posible almacenar la evidencia PDF.');
+            }
 
             $resultado = $repo->marcarProgramadoComoHechoDesdeProgramados(
                 (int) $data['mantenimiento_id'],
@@ -938,22 +943,27 @@ class PanelController extends Controller
 
             /** @var UploadedFile $pdf */
             $pdf = $request->file('constancia_pdf');
-            $nombreArchivo = basename((string) $pdf->getClientOriginalName());
-            if ($nombreArchivo === '') {
-                $nombreArchivo = 'constancia.pdf';
-            }
+            $nombreArchivo = $pdf->hashName();
 
             $rutaDestino = 'constancias/gestion/' . $codigoActivo . '/' . $nombreArchivo;
             $disco = Storage::disk('public');
             $rutaPreexistente = $disco->exists($rutaDestino);
 
             try {
-                $rutaRelativa = $pdf->storeAs(
+                if ($rutaPreexistente) {
+                    throw new \RuntimeException('La ruta de evidencia ya existe.');
+                }
+                $rutaRelativa = $rutaDestino;
+                $rutaGuardada = $pdf->storeAs(
                     'constancias/gestion/' . $codigoActivo,
                     $nombreArchivo,
                     'public'
                 );
+                if ($rutaGuardada === false) {
+                    throw new \RuntimeException('No fue posible almacenar la evidencia PDF.');
+                }
             } catch (\Throwable $e) {
+                $this->limpiarEvidenciaCreada($rutaRelativa, $rutaPreexistente);
                 report($e);
 
                 return $this->redirectConContexto($request, 'panel.configuracion.estados', [
@@ -1069,22 +1079,27 @@ class PanelController extends Controller
 
             /** @var UploadedFile $pdf */
             $pdf = $request->file('constancia_pdf');
-            $nombreArchivo = basename((string) $pdf->getClientOriginalName());
-            if ($nombreArchivo === '') {
-                $nombreArchivo = 'constancia.pdf';
-            }
+            $nombreArchivo = $pdf->hashName();
 
             $rutaDestino = 'constancias/gestion/' . $codigoActivo . '/' . $nombreArchivo;
             $disco = Storage::disk('public');
             $rutaPreexistente = $disco->exists($rutaDestino);
 
             try {
-                $rutaRelativa = $pdf->storeAs(
+                if ($rutaPreexistente) {
+                    throw new \RuntimeException('La ruta de evidencia ya existe.');
+                }
+                $rutaRelativa = $rutaDestino;
+                $rutaGuardada = $pdf->storeAs(
                     'constancias/gestion/' . $codigoActivo,
                     $nombreArchivo,
                     'public'
                 );
+                if ($rutaGuardada === false) {
+                    throw new \RuntimeException('No fue posible almacenar la evidencia PDF.');
+                }
             } catch (\Throwable $e) {
+                $this->limpiarEvidenciaCreada($rutaRelativa, $rutaPreexistente);
                 report($e);
 
                 return $this->redirectConContexto($request, 'panel.configuracion.estados', [
@@ -1303,7 +1318,9 @@ class PanelController extends Controller
         }
 
         try {
-            Storage::disk('public')->delete($rutaRelativa);
+            if (!Storage::disk('public')->delete($rutaRelativa)) {
+                throw new \RuntimeException('No fue posible limpiar la evidencia nueva.');
+            }
         } catch (\Throwable $e) {
             report($e);
         }

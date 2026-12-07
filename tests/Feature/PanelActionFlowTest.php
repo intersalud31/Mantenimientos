@@ -127,7 +127,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_id' => 7,
             'observaciones' => 'Prueba de ejecucion',
-            'constancia_pdf' => UploadedFile::fake()->create('constancia.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia.pdf', 120, 'application/pdf'),
             'q_programados' => 'Filtro',
             'programados_pagina' => 2,
             'programados_por_pagina' => 25,
@@ -139,9 +139,9 @@ class PanelActionFlowTest extends TestCase
             'programados_por_pagina' => 25,
         ]));
         $response->assertSessionHas('panel_message', 'Mantenimiento marcado como hecho.');
-        Storage::disk('public')->assertExists('constancias/123/constancia.pdf');
+        Storage::disk('public')->assertExists('constancias/123/' . $pdf->hashName());
         $this->assertSame(
-            ['constancias/123/constancia.pdf'],
+            ['constancias/123/' . $pdf->hashName()],
             Storage::disk('public')->allFiles('constancias/123')
         );
     }
@@ -172,7 +172,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => '2026-08-04',
             'tecnico_id' => 7,
             'observaciones' => 'Prueba de excepcion',
-            'constancia_pdf' => UploadedFile::fake()->create('constancia-excepcion.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia-excepcion.pdf', 120, 'application/pdf'),
         ]);
 
         $response->assertRedirect(route('panel.programados', [
@@ -181,7 +181,7 @@ class PanelActionFlowTest extends TestCase
             'programados_por_pagina' => 10,
         ]))
             ->assertSessionHas('panel_error', 'No fue posible marcar como hecho.');
-        Storage::disk('public')->assertMissing('constancias/124/constancia-excepcion.pdf');
+        Storage::disk('public')->assertMissing('constancias/124/' . $pdf->hashName());
     }
 
     public function test_programados_renderiza_busqueda_y_contenedor_propios(): void
@@ -1993,7 +1993,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_id' => $tecnicoId,
             'observaciones' => 'La fecha real es anterior y debe procesarse sin confirmacion extra.',
-            'constancia_pdf' => UploadedFile::fake()->create('constancia-confirmacion.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia-confirmacion.pdf', 120, 'application/pdf'),
             'q_programados' => 'Usuario Hecho Confirmacion',
             'programados_pagina' => 1,
             'programados_por_pagina' => 10,
@@ -2013,10 +2013,10 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_responsable' => 'Tecnico Confirmacion',
             'observaciones' => 'La fecha real es anterior y debe procesarse sin confirmacion extra.',
-            'evidencia_pdf' => 'constancias/' . $mantenimientoId . '/constancia-confirmacion.pdf',
+            'evidencia_pdf' => 'constancias/' . $mantenimientoId . '/' . $pdf->hashName(),
         ]);
 
-        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/constancia-confirmacion.pdf');
+        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/' . $pdf->hashName());
     }
 
     public function test_busqueda_de_proximos_encuentra_area_caas(): void
@@ -2423,7 +2423,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_id' => $tecnicoId,
             'observaciones' => 'Cliente confirmó disponibilidad.',
-            'constancia_pdf' => UploadedFile::fake()->create('constancia.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia.pdf', 120, 'application/pdf'),
             'q_programados' => 'Maria Paula',
             'programados_pagina' => 1,
             'programados_por_pagina' => 10,
@@ -2447,7 +2447,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_responsable' => 'Tecnico Hechos',
             'observaciones' => 'Cliente confirmó disponibilidad.',
-            'evidencia_pdf' => 'constancias/' . $mantenimientoId . '/constancia.pdf',
+            'evidencia_pdf' => 'constancias/' . $mantenimientoId . '/' . $pdf->hashName(),
         ]);
         $this->assertDatabaseHas('mantenimientos', [
             'id' => $mantenimientoAnteriorId,
@@ -2481,7 +2481,7 @@ class PanelActionFlowTest extends TestCase
         $this->assertSame($fechaEjecucion, (string) ($datosDespues['fecha_ejecucion'] ?? ''));
         $this->assertSame('Tecnico Hechos', (string) ($datosDespues['tecnico_responsable'] ?? ''));
         $this->assertSame('Cliente confirmó disponibilidad.', (string) ($datosDespues['observaciones'] ?? ''));
-        $this->assertSame('constancias/' . $mantenimientoId . '/constancia.pdf', (string) ($datosDespues['evidencia_pdf'] ?? ''));
+        $this->assertSame('constancias/' . $mantenimientoId . '/' . $pdf->hashName(), (string) ($datosDespues['evidencia_pdf'] ?? ''));
 
         $pendienteAutomatico = DB::table('mantenimientos')
             ->where('usuario_id', $usuarioId)
@@ -2490,7 +2490,7 @@ class PanelActionFlowTest extends TestCase
             ->first();
 
         $this->assertNotNull($pendienteAutomatico);
-        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/constancia.pdf');
+        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/' . $pdf->hashName());
 
         $hechos = $this->get(route('panel.hechos', [
             'anio' => (int) $periodo['anio'],
@@ -2556,7 +2556,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_id' => $tecnicoId,
             'observaciones' => $observacionesHumana,
-            'constancia_pdf' => UploadedFile::fake()->create('constancia-limite.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia-limite.pdf', 120, 'application/pdf'),
             'q_programados' => 'Usuario Hechos Limite',
             'programados_pagina' => 1,
             'programados_por_pagina' => 10,
@@ -2583,7 +2583,7 @@ class PanelActionFlowTest extends TestCase
             'mantenimiento_id' => $mantenimientoId,
             'tipo_evento' => 'realizado',
         ]);
-        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/constancia-limite.pdf');
+        Storage::disk('public')->assertExists('constancias/' . $mantenimientoId . '/' . $pdf->hashName());
     }
 
     public function test_marcar_como_hecho_desde_programados_revierte_todo_si_falla_el_evento(): void
@@ -2643,7 +2643,7 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => $fechaEjecucion,
             'tecnico_id' => $tecnicoId,
             'observaciones' => 'Observacion rollback de prueba.',
-            'constancia_pdf' => UploadedFile::fake()->create('constancia-rollback.pdf', 120, 'application/pdf'),
+            'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia-rollback.pdf', 120, 'application/pdf'),
             'q_programados' => 'Usuario Hechos Rollback',
             'programados_pagina' => 1,
             'programados_por_pagina' => 10,
@@ -2666,7 +2666,7 @@ class PanelActionFlowTest extends TestCase
             'mantenimiento_id' => $mantenimientoId,
             'tipo_evento' => 'realizado',
         ]);
-        Storage::disk('public')->assertMissing('constancias/' . $mantenimientoId . '/constancia-rollback.pdf');
+        Storage::disk('public')->assertMissing('constancias/' . $mantenimientoId . '/' . $pdf->hashName());
     }
 
     private function makeLegacyUser(int $id, string $nombre, string $correo, string $rol): User
