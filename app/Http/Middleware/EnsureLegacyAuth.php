@@ -26,6 +26,14 @@ class EnsureLegacyAuth
         }
 
         if ($authUser !== null) {
+            if ((int) $authUser->estado !== 1) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return redirect()->route('login.form');
+            }
+
             $payload = LegacyAuthBridge::payloadFromUser($authUser);
             session(['usuario_autenticado' => $payload]);
 

@@ -110,19 +110,6 @@
                                         'return_url' => request()->fullUrl(),
                                     ],
                                 ],
-                                [
-                                    'type' => 'form',
-                                    'label' => 'Eliminar usuario',
-                                    'action' => route('panel.usuarios.eliminar'),
-                                    'variant' => 'danger',
-                                    'confirm' => '¿Seguro que deseas eliminar este usuario?',
-                                    'fields' => [
-                                        'usuario_id' => $fila['id'],
-                                        'filtro_q_usuarios' => $busquedaActual,
-                                        'estado_usuario' => $estadoUsuarioFiltro,
-                                        'return_url' => request()->fullUrl(),
-                                    ],
-                                ],
                             ];
                         @endphp
                         <tr class="user-record">

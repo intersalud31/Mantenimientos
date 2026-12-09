@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
+    require('./panel-navigation').installNavigation(window, document);
     const appSidebar = document.querySelector('[data-app-sidebar]');
     const appSidebarBackdrop = document.querySelector('[data-app-sidebar-backdrop]');
     const appSidebarToggle = document.querySelector('[data-app-sidebar-toggle]');
@@ -541,6 +542,8 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             const replaceTarget = (html) => {
+                target = targetSelector ? document.querySelector(targetSelector) : null;
+                if (!target) return false;
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
                 const nextTarget = targetSelector ? doc.querySelector(targetSelector) : null;
@@ -1198,8 +1201,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const closeModal = () => {
             if (closeUrl !== '') {
-                window.location.href = closeUrl;
-                return;
+                const url = new URL(window.location.href);
+                url.searchParams.delete('editar_usuario_id');
+                url.searchParams.delete('nuevo_usuario');
+                window.history.replaceState({}, '', url);
             }
 
             modal.hidden = true;
@@ -1560,5 +1565,6 @@ document.addEventListener('DOMContentLoaded', () => {
         setupModal(maintenanceModalOptions);
     };
 
+    document.addEventListener('panel:users-updated', refreshInteractiveBindings);
     refreshInteractiveBindings();
 });

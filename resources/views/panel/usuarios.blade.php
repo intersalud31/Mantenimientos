@@ -15,7 +15,14 @@
         'showModuleContext' => false,
     ])
 
-    <main class="wrap">
+    @php
+        $userAsyncActions = [
+            parse_url(route('panel.usuarios.crear'), PHP_URL_PATH),
+            parse_url(route('panel.usuarios.actualizar'), PHP_URL_PATH),
+            parse_url(route('panel.usuarios.estado'), PHP_URL_PATH),
+        ];
+    @endphp
+    <main class="wrap" data-users-async='@json($userAsyncActions)'>
         <section class="module-header" aria-label="Usuarios">
             <div class="module-header-copy">
                 <p class="module-header-kicker">Administraci&oacute;n</p>
@@ -394,5 +401,6 @@
 
         @include('panel.partials.usuarios-listado')
     </main>
+    <script defer src="{{ asset('js/usuarios-async.js') }}?v={{ @filemtime(public_path('js/usuarios-async.js')) ?: time() }}"></script>
 </body>
 </html>

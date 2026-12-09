@@ -588,7 +588,7 @@ class PanelController extends Controller
         $estadoUsuarioFiltro = $request->query('estado_usuario');
         $estadoUsuario = in_array((string) $estadoUsuarioFiltro, ['0', '1'], true)
             ? (int) $estadoUsuarioFiltro
-            : null;
+            : 1;
         $editarUsuarioId = (int) $request->query('editar_usuario_id', 0);
         $usuarioEdicion = $editarUsuarioId > 0 ? $repo->obtenerPorId($editarUsuarioId) : null;
 
