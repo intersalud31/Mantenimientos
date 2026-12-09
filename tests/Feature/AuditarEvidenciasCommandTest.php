@@ -9,6 +9,8 @@ use Tests\TestCase;
 
 class AuditarEvidenciasCommandTest extends TestCase
 {
+    use \Illuminate\Foundation\Testing\DatabaseTransactions;
+
     public function test_audita_referencias_archivos_faltantes_y_huerfanos_sin_escribir(): void
     {
         Storage::fake('public');
