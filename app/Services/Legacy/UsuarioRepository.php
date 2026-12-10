@@ -133,16 +133,17 @@ class UsuarioRepository
                     : 'Mantenimiento inicial generado automaticamente al crear el usuario.';
 
                 if ($fechaInicial !== null) {
-                    DB::table('mantenimientos')->insert([
+                    $mantenimientoId = (int) DB::table('mantenimientos')->insertGetId([
                         'usuario_id' => $usuarioId,
                         'fecha_programada' => $fechaInicial,
                         'hora_programada' => null,
                         'estado' => 'pendiente',
                         'fecha_ejecucion' => null,
-                        'observaciones' => $observacionInicial,
+                        'observaciones' => null,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                    app(MantenimientoEventoRepository::class)->registrarEvento($mantenimientoId, 'creado_automaticamente', $observacionInicial);
                 }
 
                 $this->resumenService->sincronizarResumenUsuario($usuarioId);

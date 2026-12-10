@@ -141,6 +141,14 @@ class GestionEstadoMantenimientoService
                 }
 
                 $this->aplicarTransicion($preview, $datos, $motivoNormalizado, $administrador);
+                if ($estadoDestino === self::DESTINO_EJECUTADO) {
+                    $id = (int) ($preview['mantenimiento_objetivo']['id'] ?? 0);
+                    if ($id <= 0) {
+                        $id = (int) DB::table('mantenimientos')->where('usuario_id', (int) $usuario['id'])
+                            ->whereIn('estado', MantenimientoEstados::estadosVisiblesEnHechos())->orderByDesc('id')->value('id');
+                    }
+                    $this->anexarBitacoraGestion($id, $estadoActualValor, $estadoDestino, $motivoNormalizado, $administrador, $periodo);
+                }
 
                 $resumen = $this->resumenService->sincronizarResumenUsuario((int) $usuario['id'], $periodo);
                 if ($resumen === []) {
@@ -1117,6 +1125,10 @@ class GestionEstadoMantenimientoService
             ->whereBetween('fecha_programada', [(string) $periodo['inicio'], (string) $periodo['fin']])
             ->where(function ($subquery): void {
                 $subquery->where('observaciones', 'like', '%Programado desde modulo Proximos.%')
+                    ->orWhereExists(function ($events): void {
+                        $events->selectRaw('1')->from('mantenimiento_eventos as e')
+                            ->whereColumn('e.mantenimiento_id', 'mantenimientos.id')->whereIn('e.tipo_evento', ['programado', 'realizado', 'revertido']);
+                    })
                     ->orWhere('observaciones', 'like', '%Hecho desde modulo Programados.%')
                     ->orWhere('observaciones', 'like', '%Revertido desde modulo Reversiones (HECHO).%');
             })
@@ -1138,7 +1150,13 @@ class GestionEstadoMantenimientoService
             ->whereIn('estado', MantenimientoEstados::estadosVisiblesEnHechos())
             ->whereNotNull('fecha_ejecucion')
             ->whereBetween('fecha_ejecucion', [(string) $periodo['inicio'], (string) $periodo['fin']])
-            ->where('observaciones', 'like', '%Hecho desde modulo Programados.%')
+            ->where(function ($query): void {
+                $query->where('observaciones', 'like', '%Hecho desde modulo Programados.%')
+                    ->orWhereExists(function ($events): void {
+                        $events->selectRaw('1')->from('mantenimiento_eventos as e')
+                            ->whereColumn('e.mantenimiento_id', 'mantenimientos.id')->where('e.tipo_evento', 'realizado');
+                    });
+            })
             ->orderBy('fecha_ejecucion')
             ->orderBy('id');
 
@@ -1156,7 +1174,13 @@ class GestionEstadoMantenimientoService
             ->where('usuario_id', $usuarioId)
             ->where('estado', MantenimientoEstados::PENDIENTE)
             ->whereBetween('fecha_programada', [(string) $periodo['inicio'], (string) $periodo['fin']])
-            ->where('observaciones', 'like', 'Generado automatico despues de marcar Hecho.%')
+            ->where(function ($query): void {
+                $query->where('observaciones', 'like', 'Generado automatico despues de marcar Hecho.%')
+                    ->orWhereExists(function ($events): void {
+                        $events->selectRaw('1')->from('mantenimiento_eventos as e')
+                            ->whereColumn('e.mantenimiento_id', 'mantenimientos.id')->where('e.tipo_evento', 'creado_automaticamente');
+                    });
+            })
             ->orderBy('fecha_programada')
             ->orderBy('id');
 
@@ -1179,25 +1203,18 @@ class GestionEstadoMantenimientoService
 
     private function construirObservacionGestion(string $observaciones, string $estadoAnterior, string $estadoDestino, string $motivo, ?array $administrador, array $periodo): string
     {
-        return $this->textoNormalizer->anadirMarcaSistema(
-            $observaciones,
-            $this->bitacoraGestion($estadoAnterior, $estadoDestino, $motivo, $administrador, $periodo)
-        );
+        return $observaciones;
     }
 
     private function anexarBitacoraGestion(int $mantenimientoId, string $estadoAnterior, string $estadoDestino, string $motivo, ?array $administrador, array $periodo): void
     {
-        $observacionesActuales = DB::table('mantenimientos')->where('id', $mantenimientoId)->value('observaciones');
-
-        DB::table('mantenimientos')
-            ->where('id', $mantenimientoId)
-            ->update([
-                'observaciones' => $this->textoNormalizer->anadirMarcaSistema(
-                    is_string($observacionesActuales) ? $observacionesActuales : null,
-                    $this->bitacoraGestion($estadoAnterior, $estadoDestino, $motivo, $administrador, $periodo)
-                ),
-                'updated_at' => now(),
-            ]);
+        app(MantenimientoEventoRepository::class)->registrarEvento(
+            $mantenimientoId, 'gestion_estado',
+            'Cambio administrativo de estado.',
+            ['estado' => $estadoAnterior],
+            ['estado' => $estadoDestino, 'motivo' => $motivo, 'periodo' => $periodo],
+            (int) ($administrador['id'] ?? 0) ?: null
+        );
     }
 
     private function bitacoraGestion(string $estadoAnterior, string $estadoDestino, string $motivo, ?array $administrador, array $periodo): string

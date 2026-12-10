@@ -690,7 +690,6 @@ class MantenimientoRepository
 
     public function contarProximosPorPeriodo(string $busqueda = '', ?array $periodo = null): int
     {
-        $this->sincronizarPendientesProximosPorPeriodo($periodo);
 
         $periodo = $periodo ?? $this->semestreService->actual();
         [$inicio, $fin] = $this->rangoPeriodo($periodo);
@@ -754,7 +753,6 @@ class MantenimientoRepository
 
     public function listarProximosPorPeriodo(int $limite, int $desplazamiento, string $busqueda = '', ?array $periodo = null): array
     {
-        $this->sincronizarPendientesProximosPorPeriodo($periodo);
 
         $periodo = $periodo ?? $this->semestreService->actual();
         [$inicio, $fin] = $this->rangoPeriodo($periodo);
@@ -866,6 +864,10 @@ class MantenimientoRepository
 
             foreach ($usuarios as $usuarioId) {
                 $usuarioId = (int) $usuarioId;
+                $usuario = DB::table('usuarios')->where('id', $usuarioId)->lockForUpdate()->first();
+                if (!$usuario || (int) $usuario->estado_usuario !== 1) {
+                    continue;
+                }
                 $this->resumenService->sincronizarResumenUsuario($usuarioId, $periodo);
 
                 $proximaFecha = trim((string) (DB::table('usuarios')->where('id', $usuarioId)->value('proxima_fecha_mantenimiento') ?? ''));
@@ -897,26 +899,27 @@ class MantenimientoRepository
                             ->where('id', (int) $pendiente->id)
                             ->update([
                                 'estado' => MantenimientoEstados::CANCELADO,
-                                'observaciones' => DB::raw("CONCAT(COALESCE(observaciones, ''), ' | Cancelado automaticamente porque ya existe una programacion activa para este periodo.')"),
                                 'updated_at' => now(),
                             ]);
                         $cambios++;
+                        $this->eventoRepository->registrarEvento((int) $pendiente->id, 'cancelado', 'Cancelado automaticamente porque ya existe una programacion activa para este periodo.');
                     }
 
                     continue;
                 }
 
                 if ($pendientes->isEmpty()) {
-                    DB::table('mantenimientos')->insert([
+                    $nuevoPendienteId = (int) DB::table('mantenimientos')->insertGetId([
                         'usuario_id' => $usuarioId,
                         'fecha_programada' => $proximaFecha,
                         'hora_programada' => null,
                         'estado' => MantenimientoEstados::PENDIENTE,
                         'fecha_ejecucion' => null,
-                        'observaciones' => 'Generado automaticamente desde la sincronizacion del modulo Proximos.',
+                        'observaciones' => null,
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                    $this->eventoRepository->registrarEvento($nuevoPendienteId, 'creado_automaticamente', 'Generado automaticamente desde la sincronizacion del modulo Proximos.');
                     $cambios++;
                     continue;
                 }
@@ -943,10 +946,10 @@ class MantenimientoRepository
                         ->where('id', (int) $duplicado->id)
                         ->update([
                             'estado' => MantenimientoEstados::CANCELADO,
-                            'observaciones' => DB::raw("CONCAT(COALESCE(observaciones, ''), ' | Cancelado automaticamente por duplicidad en Proximos.')"),
                             'updated_at' => now(),
                         ]);
                     $cambios++;
+                    $this->eventoRepository->registrarEvento((int) $duplicado->id, 'cancelado', 'Cancelado automaticamente por duplicidad en Proximos.');
                 }
             }
 
@@ -1449,10 +1452,10 @@ class MantenimientoRepository
                         ->where('id', (int) $idCancelar)
                         ->update([
                             'estado' => MantenimientoEstados::CANCELADO,
-                            'observaciones' => DB::raw("CONCAT(COALESCE(observaciones, ''), ' | Cancelado automaticamente por normalizacion de pendientes duplicados.')"),
                             'updated_at' => now(),
                         ]);
                     $cancelados++;
+                    $this->eventoRepository->registrarEvento((int) $idCancelar, 'cancelado', 'Cancelado automaticamente por normalizacion de pendientes duplicados.');
                     $usuariosAfectados[(int) $usuarioId] = true;
                 }
             }
@@ -1489,7 +1492,6 @@ class MantenimientoRepository
                 ->update([
                     'estado' => MantenimientoEstados::PROGRAMADO,
                     'fecha_programada' => $fechaProgramada,
-                    'observaciones' => DB::raw("CONCAT(COALESCE(observaciones, ''), ' | Programado desde modulo Proximos.')"),
                     'updated_at' => now(),
                 ]);
 
@@ -1497,6 +1499,8 @@ class MantenimientoRepository
                 (int) $registro->usuario_id,
                 $this->semestreService->semestreDeFecha($fechaProgramada)
             );
+
+            $this->eventoRepository->registrarEvento($mantenimientoId, 'programado', 'Programado desde modulo Proximos.', [], ['estado' => MantenimientoEstados::PROGRAMADO, 'fecha_programada' => $fechaProgramada]);
 
             return ['ok' => true, 'mensaje' => 'Mantenimiento programado correctamente.'];
         });
@@ -1628,16 +1632,18 @@ class MantenimientoRepository
             ->get();
 
         if ($pendientes->isEmpty()) {
-            return (int) DB::table('mantenimientos')->insertGetId([
+            $pendienteId = (int) DB::table('mantenimientos')->insertGetId([
                 'usuario_id' => $usuarioId,
                 'fecha_programada' => $fechaProgramada,
                 'hora_programada' => null,
                 'estado' => MantenimientoEstados::PENDIENTE,
                 'fecha_ejecucion' => null,
-                'observaciones' => $observaciones,
+                'observaciones' => null,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            $this->eventoRepository->registrarEvento($pendienteId, 'creado_automaticamente', $observaciones, [], ['usuario_id' => $usuarioId, 'fecha_programada' => $fechaProgramada]);
+            return $pendienteId;
         }
 
         $principal = $pendientes->shift();
@@ -1647,9 +1653,6 @@ class MantenimientoRepository
                 ->update([
                     'fecha_programada' => $fechaProgramada,
                     'estado' => MantenimientoEstados::PENDIENTE,
-                    'observaciones' => trim((string) ($principal->observaciones ?? '')) === ''
-                        ? $observaciones
-                        : (string) $principal->observaciones,
                     'updated_at' => now(),
                 ]);
         }
@@ -1659,9 +1662,9 @@ class MantenimientoRepository
                 ->where('id', (int) $duplicado->id)
                 ->update([
                     'estado' => MantenimientoEstados::CANCELADO,
-                    'observaciones' => DB::raw("CONCAT(COALESCE(observaciones, ''), ' | Cancelado automaticamente por sincronizacion semestral.')"),
                     'updated_at' => now(),
                 ]);
+            $this->eventoRepository->registrarEvento((int) $duplicado->id, 'cancelado', 'Cancelado automaticamente por sincronizacion semestral.');
         }
 
         return $principal ? (int) $principal->id : null;
@@ -1681,62 +1684,9 @@ class MantenimientoRepository
         string $observaciones,
         string $evidenciaPdf
     ): array {
-        return DB::transaction(function () use (
-            $mantenimientoId,
-            $fechaEjecucion,
-            $tecnicoResponsable,
-            $observaciones,
-            $evidenciaPdf
-        ) {
-            $registro = DB::table('mantenimientos as m')
-                ->join('usuarios as u', 'u.id', '=', 'm.usuario_id')
-                ->where('m.id', $mantenimientoId)
-                ->where('u.estado_usuario', 1)
-                ->select('m.id', 'm.usuario_id', 'm.estado')
-                ->first();
-
-            $estadoRegistro = $registro ? MantenimientoEstados::normalizar((string) $registro->estado) : '';
-            if (!$registro || !in_array($estadoRegistro, MantenimientoEstados::estadosVisiblesEnProgramados(), true)) {
-                return ['ok' => false, 'mensaje' => 'No fue posible marcar como hecho.'];
-            }
-
-            $observacionFinal = $this->construirObservacionRealizado($observaciones);
-
-            DB::table('mantenimientos')
-                ->where('id', $mantenimientoId)
-                ->update([
-                    'estado' => MantenimientoEstados::REALIZADO,
-                    'fecha_ejecucion' => $fechaEjecucion,
-                    'tecnico_responsable' => trim($tecnicoResponsable),
-                    'observaciones' => $observacionFinal,
-                    'evidencia_pdf' => trim($evidenciaPdf),
-                    'updated_at' => now(),
-                ]);
-
-            $siguiente = $this->periodicidadService->fechaProximaDesde(
-                $fechaEjecucion,
-                $this->periodicidadService->cicloMantenimientoMeses()
-            );
-            if ($siguiente === null) {
-                return ['ok' => false, 'mensaje' => 'No fue posible calcular la siguiente fecha de mantenimiento.'];
-            }
-
-            $this->asegurarPendienteSemestral(
-                (int) $registro->usuario_id,
-                $siguiente,
-                'Generado automatico despues de marcar Hecho.'
-            );
-
-            $this->resumenService->sincronizarResumenUsuario(
-                (int) $registro->usuario_id,
-                $this->semestreService->semestreDeFecha($fechaEjecucion)
-            );
-
-            return [
-                'ok' => true,
-                'mensaje' => 'Mantenimiento marcado como hecho. Se registro la ejecucion y se genero el siguiente mantenimiento a ' . $this->periodicidadService->etiquetaMeses($this->periodicidadService->cicloMantenimientoMeses()) . '.',
-            ];
-        });
+        return $this->marcarProgramadoComoHechoDesdeProgramados(
+            $mantenimientoId, $fechaEjecucion, $tecnicoResponsable, $observaciones, $evidenciaPdf
+        );
     }
 
     public function marcarProgramadoComoHechoDesdeProgramados(
@@ -2121,7 +2071,7 @@ class MantenimientoRepository
 
     private function construirObservacionRealizado(string $observaciones): ?string
     {
-        return $this->textoNormalizer->anadirMarcaSistema($observaciones, 'Hecho desde modulo Programados.');
+        return $this->normalizarObservacionHumana($observaciones);
     }
 
     private function normalizarObservacionHumana(?string $observaciones): ?string
