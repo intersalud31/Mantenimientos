@@ -399,7 +399,7 @@ class PanelActionFlowTest extends TestCase
     {
         $this->actingAs($this->makeLegacyUser(10031, 'Admin Reversion Codigo', 'reversion-codigo@example.com', 'admin'));
 
-        $fechaProgramada = '2026-09-08';
+        $fechaProgramada = now()->addWeekdays(4)->format('Y-m-d');
         $usuarioObjetivoId = DB::table('usuarios')->insertGetId([
             'area_id' => null,
             'nombre' => 'Activo 123',
@@ -482,7 +482,7 @@ class PanelActionFlowTest extends TestCase
         $vista->assertDontSee('991124');
     }
 
-    public function test_reversion_legacy_desde_programados_registra_evento_y_elimina_pendiente_automatico(): void
+    public function test_reversion_legacy_desde_programados_registra_evento_y_cancela_pendiente_automatico(): void
     {
         $this->actingAs($this->makeLegacyUser(10032, 'Admin Reversion Real', 'reversion-real@example.com', 'admin'));
 
@@ -584,9 +584,18 @@ class PanelActionFlowTest extends TestCase
 
         $this->assertNotNull($pendienteAutomatico);
 
+        $manualId = DB::table('mantenimientos')->insertGetId([
+            'usuario_id' => $usuarioId,
+            'fecha_programada' => \Carbon\Carbon::parse($pendienteAutomatico->fecha_programada)->addMonthsNoOverflow(6)->format('Y-m-d'),
+            'estado' => 'pendiente', 'observaciones' => 'Pendiente manual que debe conservarse.',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         $resultadoReversion = $repo->revertirAccionesPorCodigoActivo(991500, 1, 10032, '10.20.30.43');
 
         $this->assertTrue($resultadoReversion['ok'] ?? false);
+        $this->assertDatabaseHas('mantenimientos', [
+            'id' => $manualId, 'estado' => 'pendiente', 'observaciones' => 'Pendiente manual que debe conservarse.',
+        ]);
         $this->assertDatabaseHas('mantenimientos', [
             'id' => $mantenimientoId,
             'usuario_id' => $usuarioId,
@@ -594,9 +603,8 @@ class PanelActionFlowTest extends TestCase
             'fecha_ejecucion' => null,
             'observaciones' => 'Cliente confirmó disponibilidad.',
         ]);
-        $this->assertDatabaseMissing('mantenimientos', [
-            'id' => $pendienteAutomatico->id,
-        ]);
+        $this->assertDatabaseHas('mantenimientos', ['id' => $pendienteAutomatico->id, 'estado' => 'cancelado']);
+        $this->assertDatabaseHas('mantenimiento_eventos', ['mantenimiento_id' => $pendienteAutomatico->id, 'tipo_evento' => 'creado_automaticamente']);
 
         $evento = DB::table('mantenimiento_eventos')
             ->where('mantenimiento_id', $mantenimientoId)
@@ -608,6 +616,13 @@ class PanelActionFlowTest extends TestCase
         $this->assertSame('revertido', (string) ($evento->tipo_evento ?? ''));
         $this->assertSame(10032, (int) ($evento->usuario_sistema_id ?? 0));
         $this->assertSame('10.20.30.43', (string) ($evento->ip ?? ''));
+        $antes = json_decode($evento->datos_antes, true, 512, JSON_THROW_ON_ERROR);
+        $despues = json_decode($evento->datos_despues, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('pendiente', $antes['pendiente_automatico']['estado']);
+        $this->assertSame('cancelado', $despues['pendiente_automatico']['estado']);
+        $this->assertDatabaseHas('mantenimiento_eventos', [
+            'mantenimiento_id' => $pendienteAutomatico->id, 'tipo_evento' => 'cancelado',
+        ]);
 
         $datosAntes = json_decode((string) ($evento->datos_antes ?? '{}'), true, 512, JSON_THROW_ON_ERROR);
         $datosDespues = json_decode((string) ($evento->datos_despues ?? '{}'), true, 512, JSON_THROW_ON_ERROR);
@@ -839,6 +854,10 @@ class PanelActionFlowTest extends TestCase
 
         $eventoRepo = Mockery::mock(MantenimientoEventoRepository::class)->makePartial();
         $eventoRepo->shouldReceive('registrarEvento')
+            ->withArgs(static fn ($id, $tipo) => $tipo === 'cancelado')
+            ->once()->passthru();
+        $eventoRepo->shouldReceive('registrarEvento')
+            ->withArgs(static fn ($id, $tipo) => $tipo === 'revertido')
             ->once()
             ->andThrow(new \RuntimeException('Fallo intencional del evento revertido.'));
         $this->instance(MantenimientoEventoRepository::class, $eventoRepo);
@@ -857,6 +876,10 @@ class PanelActionFlowTest extends TestCase
         ]);
         $this->assertDatabaseHas('mantenimientos', [
             'id' => $pendienteAutomatico->id,
+            'estado' => 'pendiente',
+        ]);
+        $this->assertDatabaseMissing('mantenimiento_eventos', [
+            'mantenimiento_id' => $pendienteAutomatico->id, 'tipo_evento' => 'cancelado',
         ]);
         $this->assertDatabaseMissing('mantenimiento_eventos', [
             'mantenimiento_id' => $mantenimientoId,
@@ -985,7 +1008,7 @@ class PanelActionFlowTest extends TestCase
         $response->assertSee('data-panel-action-menu', false);
         $response->assertSee('Editar usuario', false);
         $response->assertSee('Desactivar usuario', false);
-        $response->assertSee('Eliminar usuario', false);
+        $response->assertDontSee('Eliminar usuario', false);
         $response->assertDontSee('data-user-actions-trigger', false);
     }
 
@@ -2486,7 +2509,8 @@ class PanelActionFlowTest extends TestCase
         $pendienteAutomatico = DB::table('mantenimientos')
             ->where('usuario_id', $usuarioId)
             ->where('estado', 'pendiente')
-            ->where('observaciones', 'Generado automatico despues de marcar Hecho.')
+            ->whereNull('observaciones')
+            ->whereExists(function ($query) { $query->selectRaw('1')->from('mantenimiento_eventos as e')->whereColumn('e.mantenimiento_id', 'mantenimientos.id')->where('e.tipo_evento', 'creado_automaticamente'); })
             ->first();
 
         $this->assertNotNull($pendienteAutomatico);

@@ -1832,7 +1832,8 @@ class MantenimientoRepository
 
                 return ['ok' => true, 'mensaje' => 'Se revirtieron ' . $reversionesAplicadas . ' accion(es) correctamente.'];
             });
-        } catch (\Throwable) {
+        } catch (\Throwable $exception) {
+            report($exception);
             return ['ok' => false, 'mensaje' => 'No fue posible revertir la accion.'];
         }
     }
@@ -1842,6 +1843,7 @@ class MantenimientoRepository
         $fila = DB::table('usuarios')
             ->select('id')
             ->where('codigo_activo', $codigoActivo)
+            ->lockForUpdate()
             ->first();
 
         return $fila ? (int) $fila->id : null;
@@ -1888,7 +1890,15 @@ class MantenimientoRepository
 
             DB::table('mantenimientos')
                 ->where('id', (int) $pendienteAuto['id'])
-                ->delete();
+                ->update(['estado' => MantenimientoEstados::CANCELADO, 'updated_at' => now()]);
+
+            $this->eventoRepository->registrarEvento(
+                (int) $pendienteAuto['id'], 'cancelado',
+                'Pendiente automatico cancelado por reversion de la ejecucion de origen.',
+                $this->capturarDatosEventoPendienteAutomatico($pendienteAuto),
+                ['estado' => MantenimientoEstados::CANCELADO, 'mantenimiento_origen_id' => (int) $ultimoRealizado['id']],
+                $usuarioSistemaId, $ip
+            );
 
             $actualizado = DB::table('mantenimientos')
                 ->where('id', (int) $ultimoRealizado['id'])
@@ -1899,7 +1909,7 @@ class MantenimientoRepository
                 ]);
 
             if ($actualizado <= 0) {
-                return null;
+                throw new \RuntimeException('No fue posible revertir el mantenimiento ejecutado.');
             }
 
             $registroActualizado = DB::table('mantenimientos')
@@ -1908,7 +1918,9 @@ class MantenimientoRepository
                 ->first();
 
             $datosDespues = $registroActualizado ? $this->capturarDatosEventoHecho($registroActualizado) : [];
-            $datosDespues['pendiente_automatico'] = $this->capturarDatosEventoPendienteAutomatico($pendienteAuto);
+            $datosDespues['pendiente_automatico'] = $this->capturarDatosEventoPendienteAutomatico(
+                array_replace($pendienteAuto, ['estado' => MantenimientoEstados::CANCELADO])
+            );
             $datosDespues['reversion'] = $this->datosContextoReversion(
                 'HECHO', $usuarioId, $codigoActivo,
                 $this->origenReversibilidad((int) $ultimoRealizado['id'], ['realizado']), 'programado'
@@ -2007,6 +2019,7 @@ class MantenimientoRepository
             ->whereIn('estado', MantenimientoEstados::estadosReversiblesComoProgramado())
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
+            ->lockForUpdate()
             ->get();
 
         foreach ($filas as $fila) {
@@ -2027,6 +2040,7 @@ class MantenimientoRepository
             ->whereIn('estado', MantenimientoEstados::estadosReversiblesComoHecho())
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
+            ->lockForUpdate()
             ->get();
 
         foreach ($filas as $fila) {
@@ -2046,6 +2060,15 @@ class MantenimientoRepository
             ->where('usuario_id', $usuarioId)
             ->whereIn('estado', MantenimientoEstados::estadosVisiblesEnProximos())
             ->whereNull('fecha_ejecucion')
+            ->where(function ($query): void {
+                $query->where('observaciones', 'like', 'Generado automatico despues de marcar Hecho.%')
+                    ->orWhereExists(function ($events): void {
+                        $events->selectRaw('1')->from('mantenimiento_eventos as e')
+                            ->whereColumn('e.mantenimiento_id', 'mantenimientos.id')
+                            ->where('e.tipo_evento', 'creado_automaticamente')
+                            ->where('e.descripcion', 'like', 'Generado automatico despues de marcar Hecho.%');
+                    });
+            })
             ->where(function ($subquery): void {
                 $subquery
                     ->whereNull('tecnico_responsable')
@@ -2064,7 +2087,7 @@ class MantenimientoRepository
             $query->whereDate('fecha_programada', $fechaProgramada);
         }
 
-        $fila = $query->first();
+        $fila = $query->lockForUpdate()->first();
 
         return $fila ? (array) $fila : null;
     }

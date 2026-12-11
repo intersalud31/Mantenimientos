@@ -254,6 +254,10 @@ class ExampleTest extends TestCase
         $response->assertOk();
         $response->assertSee('Usuario Proximos Regresion');
 
+        $this->assertDatabaseMissing('mantenimientos', ['usuario_id' => $usuarioId, 'estado' => 'pendiente']);
+        $this->artisan('mantenimientos:sincronizar-proximos')->assertExitCode(0);
+        $this->artisan('mantenimientos:sincronizar-proximos')->assertExitCode(0);
+        $this->assertSame(1, DB::table('mantenimientos')->where('usuario_id', $usuarioId)->where('estado', 'pendiente')->count());
         $this->assertDatabaseHas('mantenimientos', [
             'usuario_id' => $usuarioId,
             'estado' => 'pendiente',

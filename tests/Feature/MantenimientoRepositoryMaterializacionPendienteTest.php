@@ -26,7 +26,7 @@ class MantenimientoRepositoryMaterializacionPendienteTest extends TestCase
             'hora_programada' => null,
             'estado' => 'pendiente',
             'fecha_ejecucion' => null,
-            'observaciones' => 'Pendiente manual existente.',
+            'observaciones' => str_repeat('á', 500),
             'created_at' => now()->subDay(),
             'updated_at' => now()->subDay(),
         ]);
@@ -47,7 +47,7 @@ class MantenimientoRepositoryMaterializacionPendienteTest extends TestCase
         $this->assertCount(1, $pendientes);
         $this->assertSame('pendiente', (string) $pendientes[0]->estado);
         $this->assertSame($fechaNueva, (string) $pendientes[0]->fecha_programada);
-        $this->assertSame('Pendiente manual existente.', (string) $pendientes[0]->observaciones);
+        $this->assertSame(str_repeat('á', 500), (string) $pendientes[0]->observaciones);
     }
 
     public function test_crea_un_pendiente_si_no_existe_en_el_semestre_vigente(): void
@@ -70,7 +70,8 @@ class MantenimientoRepositoryMaterializacionPendienteTest extends TestCase
         $this->assertSame($usuarioId, (int) $mantenimiento->usuario_id);
         $this->assertSame('pendiente', (string) $mantenimiento->estado);
         $this->assertSame($fechaNueva, (string) $mantenimiento->fecha_programada);
-        $this->assertSame('Pendiente generado desde gestion.', (string) $mantenimiento->observaciones);
+        $this->assertNull($mantenimiento->observaciones);
+        $this->assertDatabaseHas('mantenimiento_eventos', ['mantenimiento_id' => $resultadoId, 'tipo_evento' => 'creado_automaticamente', 'descripcion' => 'Pendiente generado desde gestion.']);
     }
 
     public function test_limita_la_materializacion_al_usuario_y_semestre_correspondiente(): void
@@ -148,7 +149,7 @@ class MantenimientoRepositoryMaterializacionPendienteTest extends TestCase
 
         $this->assertSame('pendiente', (string) $principal->estado);
         $this->assertSame($fechaNueva, (string) $principal->fecha_programada);
-        $this->assertSame('Pendiente principal sincronizado.', (string) $principal->observaciones);
+        $this->assertSame('', (string) $principal->observaciones);
 
         $pendientes = DB::table('mantenimientos')
             ->where('usuario_id', $usuarioId)

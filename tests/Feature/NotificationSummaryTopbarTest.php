@@ -102,8 +102,8 @@ class NotificationSummaryTopbarTest extends TestCase
             $response->assertSee('Vencidos', false);
             $response->assertSee('Proximos 7 dias', false);
             $response->assertSee('Mantenimientos de hoy', false);
-            $response->assertSee(((string) $expectedVencidos) . ' mantenimientos atrasados.', false);
-            $response->assertSee(((string) $expectedProximos) . ' mantenimientos en los proximos 7 dias.', false);
+            $response->assertSee(((string) $expectedVencidos) . ($expectedVencidos === 1 ? ' mantenimiento atrasado.' : ' mantenimientos atrasados.'), false);
+            $response->assertSee(((string) $expectedProximos) . ($expectedProximos === 1 ? ' mantenimiento en los proximos 7 dias.' : ' mantenimientos en los proximos 7 dias.'), false);
             $response->assertSee(((string) $expectedHoy) . ' mantenimiento' . ($expectedHoy === 1 ? '' : 's') . ' programado' . ($expectedHoy === 1 ? '' : 's') . ' para hoy.', false);
             $response->assertSee(route('panel.notificaciones.vencidos'), false);
             $response->assertSee(route('panel.notificaciones.proximos'), false);
