@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class UsuarioNombreRepairServiceTest extends TestCase
 {
-    /** @dataProvider correccionesProvider */
+    #[\PHPUnit\Framework\Attributes\DataProvider('correccionesProvider')]
     public function test_repara_nombres_legados_corruptos(string $entrada, string $esperado): void
     {
         $this->assertSame($esperado, (new UsuarioNombreRepairService())->reparar($entrada));

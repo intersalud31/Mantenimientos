@@ -1,4 +1,9 @@
 <?php
+namespace Tests\Integration\Sgi;
+
+use RuntimeException;
+use DomainException;
+use Illuminate;
 use App\Models\User;
 use App\Security\Sgi\SgiAccess;
 use Illuminate\Database\Capsule\Manager;

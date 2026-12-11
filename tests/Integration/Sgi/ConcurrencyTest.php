@@ -1,4 +1,9 @@
 <?php
+namespace Tests\Integration\Sgi;
+
+use RuntimeException;
+use DomainException;
+use Illuminate;
 use App\Infrastructure\Sgi\ActivityStore;
 use App\Services\Sgi\ActivityGenerator;
 use Illuminate\Database\Capsule\Manager;

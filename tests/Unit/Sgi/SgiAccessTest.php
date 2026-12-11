@@ -1,4 +1,9 @@
 <?php
+namespace Tests\Unit\Sgi;
+
+use RuntimeException;
+use DomainException;
+use Illuminate;
 use App\Models\User;
 use App\Security\Sgi\SgiAccess;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -12,7 +17,7 @@ final class SgiAccessTest extends TestCase
 {
     public function test_live_permission_union_and_denial_defaults(): void
     {
-        $db=$this->createMock(Connection::class);$q=$this->createMock(Builder::class);
+        $db=$this->createMock(Connection::class);$q=$this->createStub(Builder::class);
         $db->method('table')->with('sgi_user_roles as m')->willReturn($q);
         $q->method('join')->willReturnSelf();$q->method('where')->willReturnSelf();$q->method('lockForUpdate')->willReturnSelf();
         $q->method('pluck')->willReturnOnConsecutiveCalls(new Collection([]),new Collection(['sgi.access','sgi.read']),new Collection(['sgi.execute']),new Collection(['sgi.access','sgi.execute']),new Collection([]));
@@ -26,8 +31,8 @@ final class SgiAccessTest extends TestCase
     }
     public function test_guest_cannot_supply_actor(): void
     {
-        $guard=$this->createMock(Guard::class);$guard->method('user')->willReturn(null);
+        $guard=$this->createStub(Guard::class);$guard->method('user')->willReturn(null);
         $this->expectException(AuthorizationException::class);
-        (new SgiAccess($this->createMock(Connection::class)))->actor($guard,'sgi.access');
+        (new SgiAccess($this->createStub(Connection::class)))->actor($guard,'sgi.access');
     }
 }
