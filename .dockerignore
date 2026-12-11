@@ -1,0 +1,13 @@
+.git
+.env*
+.docker.env
+.tools
+backups
+vendor
+node_modules
+storage
+public/storage
+bootstrap/cache/*.php
+**/*.sql
+!docker/test-schema.sql
+!docker/test-databases.sql

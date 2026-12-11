@@ -1,7 +1,7 @@
 <?php
 // Child process: independent PDO connection; never boots Laravel or reads .env.
-require '/work/vendor/autoload.php';
-require '/work/app/Infrastructure/Sgi/ActivityStore.php';
+require dirname(__DIR__, 3).'/vendor/autoload.php';
+require dirname(__DIR__, 3).'/app/Infrastructure/Sgi/ActivityStore.php';
 use Illuminate\Database\Capsule\Manager;
 use App\Infrastructure\Sgi\ActivityStore;
 if (getenv('SGI_TEST_DATABASE') !== 'sgi_persistence_test') exit(90);

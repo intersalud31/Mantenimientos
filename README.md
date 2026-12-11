@@ -1,5 +1,7 @@
 # Mantenimientos Laravel
 
+El entorno actualizado usa Laravel 13 y PHP 8.4. Para desarrollo en Windows con Docker y MariaDB 11.4, consulta [la guia de ambos computadores](docs/development/docker-windows.md). La configuracion nueva mantiene separados los datos del entorno XAMPP/Docker anterior.
+
 Aplicacion web en Laravel para gestionar mantenimientos de equipos con enfoque legacy. El sistema autentica usuarios desde la tabla `usuarios_sistema` y administra el ciclo de mantenimiento desde un panel privado con secciones de reportes, proximos, programados, hechos, usuarios y configuracion.
 
 La documentacion tecnica ampliada esta organizada en `docs/`, incluyendo arquitectura, compatibilidad legacy, seguridad, base de datos, pruebas y decisiones arquitectonicas.

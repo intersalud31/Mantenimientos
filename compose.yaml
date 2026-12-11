@@ -1,0 +1,113 @@
+services:
+  app:
+    build: .
+    init: true
+    working_dir: /var/www/html
+    command: ["sh", "/var/www/html/docker/start.sh"]
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8000"
+    environment:
+      APP_NAME: Mantenimientos
+      APP_ENV: local
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?Initialize .docker.env}
+      APP_URL: http://localhost:${APP_PORT:-8080}
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-mantenimientos}
+      DB_USERNAME: ${DB_USERNAME:-mantenimientos}
+      DB_PASSWORD: ${DB_PASSWORD:?Initialize .docker.env}
+      SESSION_DRIVER: file
+      CACHE_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: sync
+      LOG_CHANNEL: stderr
+    volumes:
+      - vendor:/var/www/html/vendor
+      - storage:/var/www/html/storage
+      - evidence:/var/www/html/storage/app/public
+      - evidence:/var/www/html/public/storage:ro
+      - bootstrap_cache:/var/www/html/bootstrap/cache
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Initialize .docker.env}
+      MARIADB_DATABASE: ${DB_DATABASE:-mantenimientos}
+      MARIADB_USER: ${DB_USERNAME:-mantenimientos}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Initialize .docker.env}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+  assets:
+    profiles: ["tools"]
+    image: node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+    working_dir: /app
+    command: ["sh", "-ec", "npm ci && npm run development"]
+    volumes:
+      - ./resources:/app/resources:ro
+      - ./public:/app/public
+      - ./package.json:/app/package.json:ro
+      - ./package-lock.json:/app/package-lock.json:ro
+      - ./webpack.mix.js:/app/webpack.mix.js:ro
+      - node_modules:/app/node_modules
+  test-db:
+    profiles: ["test"]
+    image: mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+    environment:
+      MARIADB_ROOT_PASSWORD: isolated-test
+      MARIADB_DATABASE: mantenimientos_normalizacion_pruebas
+    tmpfs:
+      - /var/lib/mysql
+    volumes:
+      - ./docker/test-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./docker/test-databases.sql:/docker-entrypoint-initdb.d/02-databases.sql:ro
+    networks:
+      default:
+        aliases: ["sgi-persistence-test-db"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  tests:
+    profiles: ["test"]
+    build: .
+    working_dir: /var/www/html
+    command: ["sh", "/var/www/html/docker/test.sh"]
+    environment:
+      APP_ENV: testing
+      APP_KEY: "12345678901234567890123456789012"
+      DB_CONNECTION: mysql
+      DB_HOST: test-db
+      DB_PORT: 3306
+      DB_DATABASE: mantenimientos_normalizacion_pruebas
+      DB_USERNAME: root
+      DB_PASSWORD: isolated-test
+      SGI_TEST_DATABASE: sgi_persistence_test
+      LOG_CHANNEL: single
+    volumes:
+      - test_vendor:/var/www/html/vendor
+      - test_storage:/var/www/html/storage
+      - test_bootstrap_cache:/var/www/html/bootstrap/cache
+    depends_on:
+      test-db:
+        condition: service_healthy
+volumes:
+  db_data:
+  vendor:
+  storage:
+  evidence:
+  bootstrap_cache:
+  node_modules:
+  test_vendor:
+  test_storage:
+  test_bootstrap_cache:

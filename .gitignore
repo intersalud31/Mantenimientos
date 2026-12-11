@@ -29,3 +29,5 @@ php84.bat
 composer84.bat
 npm84.bat
 serve84.bat
+/.docker.env
+/backups/

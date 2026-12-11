@@ -1,5 +1,5 @@
 <?php
-require '/work/vendor/autoload.php';
+require dirname(__DIR__, 3).'/vendor/autoload.php';
 use Illuminate\Database\Capsule\Manager;
 use App\Models\User;
 use App\Security\Sgi\SgiAccess;
