@@ -49,3 +49,9 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::post('/panel/configuracion/gestionar', [PanelController::class, 'gestionarEstadoMantenimiento'])->name('panel.configuracion.gestionar');
     Route::post('/panel/configuracion/revertir', [PanelController::class, 'gestionarEstadoMantenimiento'])->name('panel.configuracion.revertir');
 });
+
+// Security administration only: no operational SGI endpoints.
+Route::get('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::class, 'index'])
+    ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.index');
+Route::post('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::class, 'change'])
+    ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.change');

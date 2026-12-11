@@ -29,6 +29,15 @@ class AuthServiceProvider extends ServiceProvider
     {
         $this->registerPolicies();
 
+        $this->app->bind(\App\Security\Sgi\SgiAccess::class, fn ($app) =>
+            new \App\Security\Sgi\SgiAccess($app['db']->connection()));
+        $this->app->bind(\App\Security\Sgi\RoleAdministration::class, fn ($app) =>
+            new \App\Security\Sgi\RoleAdministration($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class)));
+        foreach (\App\Security\Sgi\SgiAccess::PERMISSIONS as $permission) {
+            Gate::define($permission, fn (User $user) =>
+                app(\App\Security\Sgi\SgiAccess::class)->allows($user, $permission));
+        }
+
         RateLimiter::for('login', function (Request $request): array {
             $correo = mb_strtolower(trim((string) $request->input('correo', '')));
             $ip = (string) $request->ip();
