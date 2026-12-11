@@ -28,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
         View::composer('panel.partials.topbar-saas', function ($view): void {
+            if (($view->getData()['module'] ?? 'ti') === 'sgi') {
+                return;
+            }
             $periodo = app(SemestreService::class)->desdeRequest(request());
 
             $view->with('notificationSummary', app(NotificationSummaryService::class)->resumen($periodo));

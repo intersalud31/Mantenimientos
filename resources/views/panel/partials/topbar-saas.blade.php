@@ -1,5 +1,7 @@
 @php
     $currentRoute = $activeRoute ?? optional(request()->route())->getName();
+    $module = $module ?? 'ti';
+    $homeRoute = $module === 'sgi' ? 'sgi.index' : 'panel.reportes';
     $periodoConsulta = $periodoConsulta ?? null;
     $periodoQuery = [];
 
@@ -64,6 +66,11 @@
         ],
     ];
 
+    if ($module === 'sgi') {
+        $sidebarEntries = [
+            ['type'=>'link','label'=>'Cronograma','route'=>'sgi.index','icon'=>'CR'],
+        ];
+    }
     $activeMenuLabel = '';
     $activeItemLabel = '';
     foreach ($sidebarEntries as $entry) {
@@ -92,8 +99,8 @@
 
 <aside class="app-sidebar" id="app-sidebar" data-app-sidebar aria-label="Navegaci&oacute;n principal del panel">
     <div class="app-sidebar-brand">
-        <a class="app-brand-link" href="{{ Route::has('panel.reportes') ? route('panel.reportes') : '#' }}" aria-label="{{ $brand }}">
-            <span class="app-brand-mark" aria-hidden="true">TI</span>
+        <a class="app-brand-link" href="{{ route($homeRoute) }}" aria-label="{{ $brand }}">
+            <span class="app-brand-mark" aria-hidden="true">{{ $module === 'sgi' ? 'SGI' : 'TI' }}</span>
             <span class="app-brand-copy">
                 <strong>{{ $brand }}</strong>
                 <span>{{ $subbrand }}</span>
@@ -109,7 +116,9 @@
         </button>
     </div>
 
-    <nav class="app-sidebar-nav" aria-label="M&oacute;dulos del sistema">
+    @include('panel.partials.module-switch', ['activeModule'=>$module])
+    <nav class="app-sidebar-nav" aria-label="Navegación del módulo {{ strtoupper($module) }}">
+        <span class="app-module-switch-title">Menú {{ strtoupper($module) }}</span>
         <div class="app-nav-root-list" aria-label="Accesos principales">
             @foreach ($sidebarEntries as $entry)
                 @if (($entry['type'] ?? 'link') === 'link' && !empty($entry['route']) && Route::has($entry['route']))
@@ -169,6 +178,15 @@
                     </section>
                 @endif
             @endforeach
+            @if($module === 'sgi')
+                @can('sgi.plan')
+                    @foreach(['elements'=>['EL','Elementos'],'plans'=>['PL','Planes'],'proposal-list'=>['PR','Propuestas']] as $anchor=>$item)
+                    <a class="app-nav-link app-nav-link--root" href="{{ route('sgi.index') }}#{{ $anchor }}" data-app-sidebar-link>
+                        <span class="app-nav-icon" aria-hidden="true">{{ $item[0] }}</span><span class="app-nav-label">{{ $item[1] }}</span>
+                    </a>
+                    @endforeach
+                @endcan
+            @endif
         </div>
     </nav>
 
@@ -217,6 +235,7 @@
             </form>
         @endif
 
+        @if($module === 'ti')
         <div class="app-notifications-menu" data-topbar-menu>
             <button
                 type="button"
@@ -270,6 +289,7 @@
             </div>
         </div>
 
+        @endif
         @if (Route::has('logout'))
             <form method="POST" action="{{ route('logout') }}" class="app-logout-form">
                 @csrf

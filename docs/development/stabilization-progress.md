@@ -12,6 +12,16 @@ que una tarea haya sido implementada si no existe validacion registrada.
 
 ## 2. Estado actual del sistema
 
+Actualizacion 11/12/2026: la modernizacion Laravel 13/PHP 8.4 y el entorno Docker
+local estan validados; suite general 234/1478 y SGI integracion 3/54, sin fallos.
+La base local 8082 contiene ahora una demo sintetica autorizada (`local-demo.md`). Recuperacion de originales y conciliacion
+con las 19 referencias documentales del otro PC siguen pendientes, no completadas
+por estas pruebas. Detalle operativo vigente: `docker-windows.md`; ADR 0013/0014
+conservan la evidencia de modernizacion y recuperacion del otro computador.
+SGI cuenta con backend de reglas/persistencia/autorizacion, no UI operativa completa.
+Las filas pendientes siguientes conservan el alcance de cierre integral; no niegan
+las validaciones parciales ya logradas ni autorizan migraciones sobre datos reales.
+
 ### Confirmado
 
 - Autenticacion sobre `usuarios_sistema`, con `password_hash`, roles, estado y
@@ -89,11 +99,11 @@ que una tarea haya sido implementada si no existe validacion registrada.
 
 ## 6. Proximo paso recomendado
 
-La primera tarea recomendada es una **auditoria y fortalecimiento del ciclo de
-vida de evidencias PDF**. Debe comenzar con lectura y verificacion en un
-entorno seguro, cubriendo autorizacion, relacion archivo-mantenimiento,
-errores, huerfanos, registros sin archivo y respaldo antes de implementar
-cambios.
+La siguiente tarea es obtener y comparar un bundle reciente del otro computador
+para planificar recuperacion en otra instancia vacia, sin sustituir originales.
+Si no hay fuente vigente suficiente, presentar estrategia de extraccion aislada
+de XAMPP para autorizacion. La proteccion de los PDF locales esta completada;
+su conciliacion queda pendiente del manifiesto y no bloquea las otras actividades.
 
 ## Referencias
 

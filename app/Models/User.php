@@ -19,6 +19,20 @@ class User extends Authenticatable
      */
     protected $table = 'usuarios_sistema';
 
+    public function save(array $options = [])
+    {
+        if (!$this->exists || !$this->isDirty(['id', 'estado', 'correo', 'password_hash', 'rol'])) {
+            return parent::save($options);
+        }
+        return (new \App\Security\Sgi\IdentityProtection())->mutate($this, fn () => parent::save($options));
+    }
+
+    public function delete()
+    {
+        if (!$this->exists) return parent::delete();
+        return (new \App\Security\Sgi\IdentityProtection())->mutate($this, fn () => parent::delete(), true);
+    }
+
     /**
      * The attributes that are mass assignable.
      *

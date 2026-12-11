@@ -2,7 +2,21 @@
 
 ## Resumen
 
-La aplicacion usa Laravel 11 como capa web y de orquestacion sobre tablas existentes de un sistema legacy. El panel privado administra usuarios, mantenimientos, tecnicos, reportes, configuracion, notificaciones y evidencias PDF.
+La aplicacion usa Laravel 13 como capa web y de orquestacion sobre tablas existentes de un sistema legacy TI. El panel privado administra usuarios, mantenimientos, tecnicos, reportes, configuracion, notificaciones y evidencias PDF. Versiones y diferencias entre computadores: `../development/docker-windows.md`.
+
+## SGI: implementacion actual
+
+- `app/Services/Sgi`: generacion determinista y reglas de cantidades sin persistencia.
+- `app/Infrastructure/Sgi/ActivityStore.php`: persistencia transaccional de actividades e historial.
+- `app/Security/Sgi`: acceso y administracion de roles configurables; no hereda permisos TI.
+- `app/Http/Controllers/Sgi/SecurityController.php`: endpoints de administracion de permisos.
+- `PlanningController`, `PlanningService` y vistas `resources/views/sgi`: primer flujo de elementos/planes, propuesta revisable, confirmacion y consulta. ADR 0016 describe el alcance; ejecucion y documentos no estan habilitados.
+- `database/migrations/sgi`: cambios separados; no se ejecutan automaticamente al arrancar Docker.
+- `tests/Integration/Sgi`: persistencia, concurrencia y compatibilidad de acceso en BD sintetica.
+
+Los ADR 0008 a 0011 detallan contratos y limites. Tener backend y pruebas no
+significa que SGI este habilitado sobre datos reales. La BD Docker local esta
+vacia y la recuperacion original permanece pendiente.
 
 ## Flujo general
 

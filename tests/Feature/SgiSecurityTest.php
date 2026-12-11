@@ -34,6 +34,108 @@ final class SgiSecurityTest extends TestCase
     }
     private function manager(): RoleAdministration { return app(RoleAdministration::class); }
     private function login(int $id): void { $this->actingAs(User::findOrFail($id)); }
+
+    public function test_identity_deactivation_and_deletion_cannot_remove_last_effective_administrator(): void
+    {
+        $this->manager()->bootstrap(1, 'sgi_persistence_test', 'Synthetic bootstrap');
+        $this->login(1);
+        foreach (['deactivate', 'delete'] as $action) {
+            try {
+                $user = User::findOrFail(1);
+                $action === 'delete' ? $user->delete() : $user->update(['estado' => 0]);
+                self::fail('Last administrator removed');
+            } catch (\DomainException $e) {
+                self::assertSame(1, (int) User::findOrFail(1)->estado);
+                self::assertSame(1, DB::table('sgi_access_audit')->count());
+            }
+        }
+        // A role with manage but without access does not provide a usable administrator.
+        $role = $this->manager()->change(Auth::guard(), 'role', ['name'=>'Not effective','permissions'=>['sgi.security.manage']], 'Test');
+        $this->manager()->change(Auth::guard(), 'assign', ['user_id'=>2,'roles'=>[$role]], 'Test');
+        $this->expectException(\DomainException::class);
+        User::findOrFail(1)->update(['estado'=>0]);
+    }
+
+    public function test_ti_administrator_cannot_take_over_sgi_identity(): void
+    {
+        $this->manager()->bootstrap(1, 'sgi_persistence_test', 'Synthetic bootstrap');
+        $this->login(3);
+        foreach (['estado'=>0, 'correo'=>'takeover@example.test', 'password_hash'=>bcrypt('other')] as $field=>$value) {
+            try {
+                User::findOrFail(1)->update([$field=>$value]);
+                self::fail('TI identity takeover accepted');
+            } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+                self::assertSame('test1@example.test', User::findOrFail(1)->correo);
+            }
+        }
+        self::assertSame(1, (int) User::findOrFail(1)->estado);
+    }
+
+    public function test_identity_mutation_is_audited_and_revokes_existing_sgi_session(): void
+    {
+        $this->manager()->bootstrap(1, 'sgi_persistence_test', 'Synthetic bootstrap');
+        $this->login(1);
+        $role = DB::table('sgi_roles')->value('id');
+        $this->manager()->change(Auth::guard(), 'assign', ['user_id'=>2,'roles'=>[$role]], 'Second admin');
+        $this->login(2);
+        User::findOrFail(2)->update(['estado'=>0]);
+        $this->getJson('/sgi/security')->assertForbidden();
+        self::assertSame('identity_updated', json_decode(DB::table('sgi_access_audit')->orderByDesc('id')->value('after_state'), true)['action']);
+        $this->login(1);
+        User::findOrFail(2)->delete();
+        self::assertNull(User::find(2));
+        self::assertSame(0, DB::table('sgi_user_roles')->where('user_id', 2)->count());
+        self::assertTrue(app(SgiAccess::class)->hasAdministrator());
+    }
+
+    public function test_identity_audit_failure_rolls_back_deactivation(): void
+    {
+        $this->manager()->bootstrap(1, 'sgi_persistence_test', 'Synthetic bootstrap');
+        $this->login(1);
+        $role = DB::table('sgi_roles')->value('id');
+        $this->manager()->change(Auth::guard(), 'assign', ['user_id'=>2,'roles'=>[$role]], 'Second admin');
+        DB::unprepared("CREATE TRIGGER sgi_audit_fail BEFORE INSERT ON sgi_access_audit FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='audit unavailable'");
+        try {
+            User::findOrFail(2)->update(['estado'=>0]);
+            self::fail('Audit failure ignored');
+        } catch (\Illuminate\Database\QueryException $e) {
+            self::assertSame(1, (int) User::findOrFail(2)->estado);
+        } finally { DB::unprepared('DROP TRIGGER sgi_audit_fail'); }
+    }
+
+    public function test_concurrent_identity_deactivations_preserve_one_administrator(): void
+    {
+        $this->manager()->bootstrap(1, 'sgi_persistence_test', 'Synthetic bootstrap');
+        $this->login(1);
+        $this->manager()->change(Auth::guard(), 'assign', ['user_id'=>2,'roles'=>[DB::table('sgi_roles')->value('id')]], 'Second admin');
+        $process = null; $pipes = [];
+        try {
+            DB::transaction(function () use (&$process, &$pipes) {
+                User::findOrFail(2)->update(['estado'=>0]);
+                $process = proc_open([PHP_BINARY, base_path('tests/Integration/Sgi/identity-worker.php')], [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']], $pipes);
+                stream_set_timeout($pipes[1], 10);
+                $id = (int) fgets($pipes[1]);
+                self::assertGreaterThan(0, $id);
+                $deadline = microtime(true) + 10;
+                do {
+                    $waiting = (int) DB::selectOne("SELECT COUNT(*) AS n FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id=? AND trx_state='LOCK WAIT'", [$id])->n;
+                    if ($waiting) break;
+                    usleep(200000);
+                } while (microtime(true) < $deadline);
+                self::assertSame(1, $waiting);
+            });
+            self::assertSame('protected', trim(stream_get_contents($pipes[1])));
+            $errors = stream_get_contents($pipes[2]);
+            foreach ($pipes as $pipe) fclose($pipe);
+            $pipes = [];
+            self::assertSame(0, proc_close($process), $errors); $process = null;
+            self::assertSame(1, (int) User::findOrFail(1)->estado);
+            self::assertSame(0, (int) User::findOrFail(2)->estado);
+        } finally {
+            if (is_resource($process)) { proc_terminate($process); proc_close($process); }
+            foreach ($pipes as $pipe) if (is_resource($pipe)) fclose($pipe);
+        }
+    }
     public function test_http_custom_roles_multiple_assignments_revocation_and_ti(): void
     {
         $this->postJson('/sgi/security',[])->assertUnauthorized();

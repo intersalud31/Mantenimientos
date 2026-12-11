@@ -86,11 +86,7 @@ final class RoleAdministration
 
     private function hasAdministrator(): bool
     {
-        foreach ($this->db->table('usuarios_sistema')->where('estado',1)->pluck('id') as $id) {
-            $u=new User(); $u->id=$id;
-            if ($this->access->allows($u,'sgi.security.manage')) return true;
-        }
-        return false;
+        return $this->access->hasAdministrator();
     }
 
     private function audit(int $id, string $actor, mixed $before, array $after, string $reason): void

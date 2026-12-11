@@ -33,9 +33,13 @@ class AuthServiceProvider extends ServiceProvider
             new \App\Security\Sgi\SgiAccess($app['db']->connection()));
         $this->app->bind(\App\Security\Sgi\RoleAdministration::class, fn ($app) =>
             new \App\Security\Sgi\RoleAdministration($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class)));
+        $this->app->bind(\App\Services\Sgi\PlanningService::class, fn ($app) =>
+            new \App\Services\Sgi\PlanningService($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class)));
         foreach (\App\Security\Sgi\SgiAccess::PERMISSIONS as $permission) {
             Gate::define($permission, fn (User $user) =>
-                app(\App\Security\Sgi\SgiAccess::class)->allows($user, $permission));
+                \Illuminate\Support\Facades\Schema::hasTable('sgi_user_roles')
+                && \Illuminate\Support\Facades\Schema::hasTable('sgi_role_permissions')
+                && app(\App\Security\Sgi\SgiAccess::class)->allows($user, $permission));
         }
 
         RateLimiter::for('login', function (Request $request): array {

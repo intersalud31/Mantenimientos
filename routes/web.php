@@ -6,12 +6,12 @@ use App\Http\Controllers\PanelController;
 
 Route::get('/', function () {
     return auth()->check()
-        ? redirect()->route('panel')
+        ? redirect(\App\Support\ModuleLanding::url())
         : redirect()->route('login.form');
 });
 
 Route::get('/inicio', function () {
-    return redirect()->route('panel');
+    return auth()->check() ? redirect(\App\Support\ModuleLanding::url()) : redirect()->route('login.form');
 });
 
 Route::get('/login', [AuthController::class, 'create'])->name('login.form');
@@ -50,8 +50,20 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::post('/panel/configuracion/revertir', [PanelController::class, 'gestionarEstadoMantenimiento'])->name('panel.configuracion.revertir');
 });
 
-// Security administration only: no operational SGI endpoints.
+// SGI security administration remains independent from operational planning.
 Route::get('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::class, 'index'])
     ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.index');
 Route::post('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::class, 'change'])
     ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.change');
+
+Route::middleware('auth')->prefix('sgi')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Sgi\PlanningController::class, 'index'])->middleware('can:sgi.read')->name('sgi.index');
+    Route::middleware('can:sgi.plan')->group(function () {
+        Route::post('/elements', [\App\Http\Controllers\Sgi\PlanningController::class, 'element'])->name('sgi.elements.save');
+        Route::post('/plans', [\App\Http\Controllers\Sgi\PlanningController::class, 'plan'])->name('sgi.plans.save');
+        Route::post('/proposals', [\App\Http\Controllers\Sgi\PlanningController::class, 'propose'])->name('sgi.propose');
+        Route::get('/proposals/{id}', [\App\Http\Controllers\Sgi\PlanningController::class, 'show'])->whereUuid('id')->name('sgi.proposal');
+        Route::post('/proposals/{id}/rows/{key}', [\App\Http\Controllers\Sgi\PlanningController::class, 'adjust'])->whereUuid('id')->where('key','[a-f0-9]{64}')->name('sgi.adjust');
+        Route::post('/proposals/{id}/confirm', [\App\Http\Controllers\Sgi\PlanningController::class, 'confirm'])->whereUuid('id')->name('sgi.confirm');
+    });
+});

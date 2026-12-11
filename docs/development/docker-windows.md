@@ -2,16 +2,18 @@
 
 ## Que queda preparado
 
-PHP 8.4.28, Laravel 13.46.0, MariaDB 11.4.14 LTS, Composer y Node 22.24.0.
+PHP 8.4.28, Laravel 13.46.0, MariaDB 11.4.14 LTS y Composer 2.11.3.
+Node 22.24.0 fue validado en el otro computador; la imagen de assets esta fijada
+por digest, pero no se ejecuto su compilacion en este computador el 11/12/2026.
 Imagenes fijadas por digest y dependencias instaladas desde los lockfiles.
 XAMPP puede permanecer instalado y en funcionamiento. Docker Desktop debe usar
 contenedores Linux/WSL2. No necesitas PHP, Composer, npm ni MariaDB de XAMPP para
 este flujo. Docker tampoco repara un disco defectuoso o cierres forzados.
 
-El codigo de esta rama tiene cambios pendientes de revision/commit/push: el
-segundo computador NO puede obtener esta version exacta mediante git pull hasta
-que se autorice consolidarlos y publicarlos. No copiar vendor/node_modules ni
-carpetas de datos del motor. Los comandos siguientes son para esa version.
+La base de codigo revisada es el commit 018a867 de feature/modulo-sgi, ya publicado
+en intersalud31/Mantenimientos. No asumir que ambos PC tienen ese commit o los
+mismos datos; verificar Git y entorno antes de actuar. No copiar vendor,
+node_modules ni carpetas de datos del motor entre computadores.
 
 ## Primer inicio (cada computador)
 
@@ -28,7 +30,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docker.ps1 ps
 
 Abre http://localhost:8080. La BD comienza vacia: no se importa ni migra nada al
 arrancar. Para recuperar informacion, usa el procedimiento siguiente. El nombre
-predeterminado es mantenimientos_dev_v2, diferente de mantenimientos (original).
+de proyecto predeterminado es mantenimientos_dev_v2. La base dentro del contenedor
+se llama mantenimientos segun Initialize-Docker.ps1; el aislamiento lo proporcionan
+el proyecto, red y volumen nuevos, no un nombre de base diferente.
 No apuntar DB_HOST a XAMPP ni reutilizar su directorio de datos. En cada PC se
 crean volumenes locales distintos, aunque el nombre de proyecto sea igual.
 
@@ -125,7 +129,54 @@ si existen migraciones; el arranque no las ejecuta. Los digests se actualizan de
 forma deliberada y probada, no con saltos de imagen/volumen sobre datos viejos.
 Nunca copiar /var/lib/mysql ni C:\xampp\mysql\data entre versiones/equipos.
 
-## Estado comprobado en este computador
+## Estado local comprobado el 11/12/2026
+
+Actualizacion posterior autorizada: 8082 utiliza ahora TI recuperado desde el SQL
+vigente del responsable y SGI vacio, con la cuenta habitual. Guia activa:
+[ti-sgi-integration.md](ti-sgi-integration.md). El estado de demo/base vacia descrito
+a continuacion es antecedente, no la conexion activa. Original XAMPP preservado.
+
+- Proyecto mantenimientos_local_20261211, login HTTP 200 en http://localhost:8082.
+- App y db activos; MariaDB saludable sin puerto publicado. Versiones del inicio
+  de esta guia verificadas, requisitos Composer correctos.
+- Inicialmente se verifico BD vacia. Posteriormente se autorizo y habilito una
+  [demo persistente TI + SGI](local-demo.md) en 8082: 28 tablas, cuentas y datos
+  exclusivamente sinteticos, sin PDF originales. No restaurar encima ni reinicializar.
+- Perfil test: 234 pruebas / 1478 aserciones y 3 de integracion SGI / 54 aserciones,
+  sin fallos. test-db se detuvo al finalizar; volumenes previos preservados.
+- .docker.env privada generada localmente; no volver a ejecutar Initialize sobre
+  ella ni cambiar claves. No se iniciaron migraciones reales ni scheduler.
+- XAMPP no fue iniciado/reparado. Su log registra errores InnoDB de secuencia de
+  logs y corrupcion o fallo de lectura en sgsst_db/cargo_areas. No acredita por si
+  solo corrupcion de mantenimientos ni causa fisica concreta.
+- Recuperacion de datos originales PENDIENTE. SQL locales de julio son historicos,
+  no fuente vigente acreditada. Preferir obtener y comparar el bundle reciente
+  del otro PC; extraccion desde XAMPP danado requiere estrategia/autorizacion.
+- 20 PDF locales protegidos (18 contenidos SHA256 distintos) sin alterar originales.
+  Respaldo fuera del repositorio en Documents/Mantenimientos-evidence-backups,
+  carpeta evidence-20261211-081940-bcdc83c5 con archivos, manifiesto y hashes.
+  Sigue en el mismo disco: falta copia externa segura. No sustituye bundle BD+PDF.
+- Manifiesto de las 19 referencias del otro PC no disponible aqui: conciliacion
+  pendiente, sin bloquear otras etapas. No reasignar por nombre o ID solamente.
+
+## Seguimiento Git: recomendacion pendiente de autorizacion
+
+origin apunta a jaramillog7/LaravelMantenimientos e intersalud31 a
+intersalud31/Mantenimientos. feature/modulo-sgi sigue origin/feature/modulo-sgi,
+7 commits atras respecto del HEAD local 018a867 en la revision. Se recomienda,
+tras verificar de nuevo ramas/remotos, autorizar:
+
+```powershell
+git branch --set-upstream-to=intersalud31/feature/modulo-sgi feature/modulo-sgi
+```
+
+No se ejecuto este ajuste. No renombrar/eliminar remotos ni integrar main por
+consecuencia de esta recomendacion. Git sincroniza codigo, nunca BD/evidencias.
+
+## Antecedente: validacion documentada en el otro computador
+
+Los siguientes resultados corresponden al ADR 0014 y no describen los servicios
+actuales de este PC. No trasladar conteos ni diagnosticos entre equipos:
 
 - Original: localhost:8000, Laravel 11.55.0, MariaDB Docker 10.4.34 (vigente para
   esa aplicacion). XAMPP 10.4.32 tambien funciona en 3306; tiene conteos coincidentes

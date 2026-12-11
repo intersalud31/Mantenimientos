@@ -2,7 +2,7 @@
 
 ## Contexto
 
-Proyecto Laravel 11 con integracion a un esquema legacy. La autenticacion usa `usuarios_sistema` y el panel esta protegido por `legacy.auth` y `can:access-panel`.
+Proyecto Laravel 13 con integracion a un esquema legacy TI y backend SGI separado. La autenticacion usa `usuarios_sistema` y el panel TI esta protegido por `legacy.auth` y `can:access-panel`; SGI tiene permisos propios.
 
 La arquitectura detallada, la compatibilidad legacy, la seguridad y las decisiones tecnicas estan documentadas en `docs/`.
 
@@ -35,7 +35,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 
 - Aplica KISS, YAGNI, DRY y SOLID con proporcionalidad: cohesion, responsabilidades claras, nombres comprensibles y reutilizacion antes de nuevas capas. Usa inyeccion de dependencias cuando aporte valor; no impongas patrones ni migracion completa a Eloquent.
 - Conserva PSR-4, estilo local y convenciones Laravel; usa PSR-12/PER como referencia compatible, sin reformatear archivos ajenos al cambio. Agrega tipos donde sean compatibles con contratos y datos legacy; no impongas `strict_types` globalmente.
-- Verifica versiones con manifests, lockfiles y runtime: el proyecto declara Laravel 11, el lockfile usa `11.x-dev` y requiere PHP `^8.2`, aunque el manifest raiz diga `^8.1`. No asumas compatibilidad por la version del CLI ni actualices dependencias en tareas ajenas.
+- Verifica versiones con manifests, lockfiles y runtime: Composer requiere Laravel `^13.0`, PHP `^8.4.1` y PHPUnit `^12.5`. Docker fija PHP, Composer, MariaDB y Node por digest; consulta `docs/development/docker-windows.md`. No confundas el CLI Windows con el contenedor ni actualices dependencias fuera del alcance.
 - Frontend: Blade y Laravel Mix/Webpack, no asumir Vite. Revisa parciales y pruebas de renderizado al modificar vistas. Preserva UTF-8, tildes y nombres; nunca repares historicos mediante conversiones o sustituciones masivas no autorizadas.
 
 - Controllers coordinan solicitudes; la logica de negocio pertenece a Services.
@@ -55,7 +55,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 - Coordina archivos y BD con compensacion: elimina solo archivos nuevos de la operacion fallida, nunca historicos; contempla excepciones, reemplazos y fallos de limpieza. Una transaccion SQL no revierte un archivo.
 - Usa minimo privilegio, secretos fuera de Git y errores generales al usuario; registra contexto tecnico util sin credenciales, tokens ni datos personales innecesarios. No silencies excepciones sin trazabilidad ni confundas fallo con exito.
 - Antes de cambios de seguridad o dependencias consulta documentacion oficial de la version aplicable y revisa vulnerabilidades con herramientas disponibles; no declares cumplimiento OWASP ni seguridad completa por una inspeccion parcial. No cambies debug, logs o configuracion permanente para ocultar fallos locales.
-- Identifica tecnologias fuera de soporte y compatibilidades no garantizadas al evaluar riesgos del alcance; distingue fin de soporte de vulnerabilidades concretas. Laravel 11 termino su soporte de seguridad el 12 de marzo de 2026: registra este riesgo al evaluar despliegues y planifica su tratamiento por separado, sin actualizar dependencias fuera de una etapa autorizada. Verifica tambien el soporte de PHP y demas componentes cuando sean pertinentes.
+- Identifica tecnologias fuera de soporte y compatibilidades no garantizadas en el entorno realmente utilizado; distingue fin de soporte de vulnerabilidades concretas. Las auditorias de Laravel 11/MariaDB 10.4 describen entornos anteriores, no el Docker actualizado. No actualices dependencias fuera de una etapa autorizada.
 
 ## Datos, historicos y recuperacion
 
@@ -68,7 +68,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 
 ## Validacion
 
-- En desarrollo se permite ejecutar pruebas en el entorno local dentro del alcance autorizado, sin exigir infraestructura ni una BD independiente. Antes verifica la conexion destino y el impacto de fixtures, transacciones, migraciones, limpieza y operaciones de archivos: `phpunit.xml` no fija una BD; `APP_ENV=testing` o `DatabaseTransactions` no garantizan por si solos conservar informacion.
+- En desarrollo se permite ejecutar pruebas locales dentro del alcance autorizado. Reutiliza el perfil Docker `test` existente para pruebas SQL: tiene BD temporal y volumenes separados. `phpunit.xml` fija `mantenimientos_normalizacion_pruebas` y `CreatesApplication` verifica nombre y ausencia de URL, pero no el servidor: revisa tambien host, credenciales, fixtures y archivos. `APP_ENV=testing` o transacciones no bastan para proteger datos. Las pruebas puras no requieren Docker ni SQL.
 - Si una prueba puede eliminar, sobrescribir o alterar informacion que deba conservarse, usa protecciones proporcionales: datos temporales identificables, transacciones verificadas, `Storage::fake`, dobles, respaldo recuperable o aislamiento cuando sea necesario. No ejecutesla si no puedes proteger esa informacion; informa el bloqueo y solicita la decision necesaria. Las pruebas no autorizan cambios persistentes a datos existentes ni migraciones fuera del alcance.
 - En futuros entornos de produccion no ejecutes pruebas que escriban, migren, limpien o alteren archivos sobre recursos operativos: usa aislamiento respecto de ellos. Manten las autorizaciones expresas para intervenciones reales y no expongas secretos al verificar entornos.
 
@@ -95,6 +95,7 @@ Consulta segun el alcance:
 - Datos sensibles: `docs/security/sensitive-data.md`
 - Esquema e integridad: `docs/database/`
 - Pruebas: `docs/testing/`
+- Entorno y Git: `docs/development/docker-windows.md`. Aplicacion habitual integrada en 8082: `docs/development/ti-sgi-integration.md`, base Docker mantenimientos_ti_sgi con TI recuperado y SGI inicialmente vacio. Ya NO es la demo: no ejecutar fixtures, inicializadores ni pruebas sobre esa informacion. La demo previa quedo desconectada; no reactivarla ni escribir en XAMPP/scheduler sin autorizacion.
 - Decisiones: `docs/adr/`
 
 Actualiza o crea un ADR cuando una tarea cambie autenticacion, estados, bitacora, esquema, compatibilidad legacy o una transaccion critica.

@@ -8,7 +8,7 @@ La documentacion tecnica ampliada esta organizada en `docs/`, incluyendo arquite
 
 ## Resumen del proyecto
 
-Este proyecto no usa el modelo `users` de Laravel para iniciar sesion en produccion. La autenticacion real se hace contra una base legacy y el panel opera sobre tablas ya existentes del sistema:
+Este proyecto esta en desarrollo local. La autenticacion no utiliza la tabla `users`: se hace contra una base legacy y el panel opera sobre tablas ya existentes del sistema:
 
 - `usuarios_sistema`: credenciales y roles de acceso.
 - `usuarios`: inventario de equipos o activos asociados a mantenimiento.
@@ -20,18 +20,18 @@ La aplicacion tambien conserva compatibilidad con rutas legacy mediante `?aparta
 
 ## Requisitos
 
-- PHP `^8.1`
+- PHP `^8.4.1` (Docker validado: 8.4.28)
 - Composer
 - Node.js y npm
 - MySQL o MariaDB
-- Extensiones PHP comunes para Laravel 11
-- XAMPP o un entorno similar, si vas a ejecutarlo en local
+- Extensiones PHP verificadas con `composer check-platform-reqs`
+- Docker Desktop Linux para el entorno reproducible; XAMPP no es necesario
 
 ## Stack
 
-- Laravel `^11.0`
+- Laravel `^13.0` (validado: 13.46.0)
 - Sanctum `^4.0`
-- PHPUnit `^10.5`
+- PHPUnit `^12.5`
 - Laravel Mix `^6`
 - Guzzle `^7`
 
@@ -50,6 +50,17 @@ La aplicacion tambien conserva compatibilidad con rutas legacy mediante `?aparta
 - Compatibilidad con navegacion legacy por `apartado`.
 
 ## Instalacion
+
+Para Windows usa primero [la guia Docker](docs/development/docker-windows.md),
+que no importa ni migra datos al arrancar. El entorno local del 11/12/2026
+sirve en 8082 con [TI recuperado y SGI integrado](docs/development/ti-sgi-integration.md).
+Se utiliza la cuenta habitual y SGI comienza vacio; la demo anterior esta desconectada.
+SGI incluye reglas, persistencia y autorizacion backend (ADRs 0008 a 0011),
+no una interfaz operativa completa. Sus pruebas no implican habilitacion real.
+
+Los pasos manuales siguientes son una alternativa para un entorno nuevo,
+no instrucciones para reparar XAMPP ni reemplazar una instalacion existente.
+Las migraciones requieren revision y autorizacion; no regenerar claves existentes.
 
 1. Clona el repositorio.
 2. Instala dependencias de PHP:

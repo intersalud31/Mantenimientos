@@ -1,5 +1,16 @@
 # Estrategia de pruebas actual
 
+## Entorno validado el 11/12/2026
+
+Docker PHP 8.4.28, Laravel 13.46.0, MariaDB 11.4.14 y PHPUnit 12.5.37:
+234 pruebas / 1478 aserciones, mas 3 de integracion SGI / 54 aserciones,
+sin fallos. No es una validacion de los datos originales ni de un despliegue.
+Comandos y aislamiento: `../development/docker-windows.md`, perfil `test`.
+El script ejecuta ambas suites; la suite general no incluye `tests/Integration`.
+No apuntar tests a la BD de desarrollo ni a XAMPP. La BD temporal usa tmpfs;
+las pruebas SGI crean/eliminan solo sus tablas sinteticas y comprueban el destino.
+Los tests puros SGI heredan de PHPUnit sin arrancar Laravel.
+
 ## Organizacion
 
 `tests/Feature` valida comportamiento a traves de rutas, controladores, servicios y persistencia. `tests/Unit` valida reglas y transformaciones aisladas.

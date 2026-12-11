@@ -19,6 +19,7 @@ services:
       DB_USERNAME: ${DB_USERNAME:-mantenimientos}
       DB_PASSWORD: ${DB_PASSWORD:?Initialize .docker.env}
       SESSION_DRIVER: file
+      SESSION_COOKIE: mantenimientos_ti_sgi_session
       CACHE_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
