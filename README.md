@@ -1,327 +1,295 @@
-# Mantenimientos Laravel
+# Mantenimientos Laravel: TI y SGI
 
-El entorno actualizado usa Laravel 13 y PHP 8.4. Para desarrollo en Windows con Docker y MariaDB 11.4, consulta [la guia de ambos computadores](docs/development/docker-windows.md). La configuracion nueva mantiene separados los datos del entorno XAMPP/Docker anterior.
+Aplicación Laravel única con autenticación compartida y permisos independientes para TI y SGI. El entorno habitual de este computador usa **Docker**, aunque el código esté dentro de la carpeta de XAMPP.
 
-Aplicacion web en Laravel para gestionar mantenimientos de equipos con enfoque legacy. El sistema autentica usuarios desde la tabla `usuarios_sistema` y administra el ciclo de mantenimiento desde un panel privado con secciones de reportes, proximos, programados, hechos, usuarios y configuracion.
+**Acceso habitual: http://localhost:8082/login**
 
-La documentacion tecnica ampliada esta organizada en `docs/`, incluyendo arquitectura, compatibilidad legacy, seguridad, base de datos, pruebas y decisiones arquitectonicas.
+## 1. Qué entorno debo iniciar
 
-## Resumen del proyecto
+| Componente | Uso en este proyecto |
+|---|---|
+| Docker Desktop, contenedores Linux | Necesario: ejecuta Laravel/PHP y MariaDB |
+| XAMPP Apache | No es necesario para la aplicación actual |
+| XAMPP MySQL/MariaDB | No es la base utilizada por Docker; no iniciarlo para esta aplicación |
+| PHP, Composer y Node de Windows | No son necesarios para el arranque habitual con Docker |
+| Carpeta del código | `C:\xampp\htdocs\Mantenimientos-Laravel` |
 
-Este proyecto esta en desarrollo local. La autenticacion no utiliza la tabla `users`: se hace contra una base legacy y el panel opera sobre tablas ya existentes del sistema:
+La configuración Compose verificada el **14/12/2026** utiliza:
 
-- `usuarios_sistema`: credenciales y roles de acceso.
-- `usuarios`: inventario de equipos o activos asociados a mantenimiento.
-- `mantenimientos`: historial y estado de cada mantenimiento.
-- `areas`: catalogo de areas.
-- `tecnicos`: responsables o tecnicos asignados.
+- Proyecto Docker: `mantenimientos_local_20261211`.
+- Servicio `app`: Laravel, publicado solo en `127.0.0.1:8082`.
+- Servicio `db`: MariaDB, sin puerto publicado en Windows.
+- Base compartida TI + SGI: `mantenimientos_ti_sgi`.
+- Host de BD dentro de Docker: `db:3306`. No es `127.0.0.1:3306` de XAMPP.
+- Configuración privada de Compose: `.docker.env`; el wrapper `docker.ps1` la utiliza automáticamente.
+- Código incluido en la imagen; datos, evidencias y dependencias en volúmenes persistentes.
 
-La aplicacion tambien conserva compatibilidad con rutas legacy mediante `?apartado=...`.
+En la revisión documental ambos servicios de este proyecto estaban detenidos; Docker sí estaba disponible. Otros proyectos, como CAAS en 8080, son independientes: no hay que detenerlos ni usar su dirección para entrar aquí.
 
-## Requisitos
+## 2. Iniciar la aplicación habitual: pasos exactos
 
-- PHP `^8.4.1` (Docker validado: 8.4.28)
-- Composer
-- Node.js y npm
-- MySQL o MariaDB
-- Extensiones PHP verificadas con `composer check-platform-reqs`
-- Docker Desktop Linux para el entorno reproducible; XAMPP no es necesario
+### Paso 1: abrir Docker Desktop
 
-## Stack
+Abre **Docker Desktop** desde Inicio y espera a que el motor esté listo. Debe utilizar contenedores Linux.
 
-- Laravel `^13.0` (validado: 13.46.0)
-- Sanctum `^4.0`
-- PHPUnit `^12.5`
-- Laravel Mix `^6`
-- Guzzle `^7`
-
-## Funcionalidades principales
-
-- Login y logout con bloqueo por intentos.
-- Acceso al panel solo para usuarios con rol admin.
-- Vista de reportes semestrales.
-- Lista de proximos mantenimientos con paginacion y filtros.
-- Lista de mantenimientos programados.
-- Lista de mantenimientos realizados.
-- CRUD de usuarios del inventario.
-- Registro de tecnicos.
-- Carga y visualizacion de PDF de evidencia.
-- Reversion de ultimas acciones por codigo activo.
-- Compatibilidad con navegacion legacy por `apartado`.
-
-## Instalacion
-
-Para Windows usa primero [la guia Docker](docs/development/docker-windows.md),
-que no importa ni migra datos al arrancar. El entorno local del 11/12/2026
-sirve en 8082 con [TI recuperado y SGI integrado](docs/development/ti-sgi-integration.md).
-Se utiliza la cuenta habitual y SGI comienza vacio; la demo anterior esta desconectada.
-SGI incluye reglas, persistencia y autorizacion backend (ADRs 0008 a 0011),
-no una interfaz operativa completa. Sus pruebas no implican habilitacion real.
-
-Los pasos manuales siguientes son una alternativa para un entorno nuevo,
-no instrucciones para reparar XAMPP ni reemplazar una instalacion existente.
-Las migraciones requieren revision y autorizacion; no regenerar claves existentes.
-
-1. Clona el repositorio.
-2. Instala dependencias de PHP:
+Opcionalmente, esta es la ruta de Docker Desktop encontrada en este computador:
 
 ```powershell
-composer install
+Start-Process -FilePath "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe" -WindowStyle Hidden
 ```
 
-3. Instala dependencias de frontend:
+En otro computador puede estar instalado en otra ubicación; en ese caso ábrelo desde Inicio. No ejecutes el comando repetidamente si ya está abierto.
+
+### Paso 2: abrir PowerShell y entrar al proyecto
 
 ```powershell
-npm install
+Set-Location -LiteralPath "C:\xampp\htdocs\Mantenimientos-Laravel"
+Get-Location
+Test-Path .\docker.ps1
+Test-Path .\.docker.env
 ```
 
-4. Crea el archivo de entorno:
+Los dos `Test-Path` deben devolver `True`. Si falta `.docker.env`, **no generes otra configuración a ciegas**: contiene claves y selecciona el proyecto y los volúmenes correctos. Consulta la sección de instalación en otro computador.
+
+### Paso 3: comprobar Docker e iniciar
+
+Ejecuta estos comandos en PowerShell:
 
 ```powershell
-copy .env.example .env
+docker info --format '{{.OSType}}'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 up -d app
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 ps
 ```
 
-5. Genera la clave de la aplicacion:
+- El primer comando debe indicar `linux`.
+- `up -d app` inicia también `db`, porque la aplicación depende de ese servicio.
+- `db` debe aparecer como `healthy` y `app` como iniciado.
+- No hace falta ejecutar `php artisan serve`: el contenedor ya lo hace.
+- Puedes cerrar esa terminal después del arranque; deja Docker Desktop abierto.
+
+Si `docker` no se reconoce en PowerShell, abre una nueva terminal tras abrir Docker Desktop. El wrapper busca además las ubicaciones de instalación por usuario y global; no reemplaces la configuración del proyecto para resolver el PATH.
+
+### Paso 4: esperar al servidor y abrir el navegador
+
+El arranque verifica/instala dependencias desde `composer.lock`, descubre paquetes y arranca Laravel. Puede tardar unos segundos, especialmente después de reconstruir la imagen.
 
 ```powershell
-php artisan key:generate
+Start-Process "http://localhost:8082/login"
 ```
 
-6. Configura la conexion a base de datos en `.env`.
-7. Ejecuta migraciones:
+Comprobación opcional, cuando haya terminado el arranque:
 
 ```powershell
-php artisan migrate
+(Invoke-WebRequest -Uri "http://localhost:8082/login" -UseBasicParsing -TimeoutSec 10).StatusCode
 ```
 
-8. Crea el enlace publico para archivos de evidencia:
+El resultado esperado es `200`. Si se consulta demasiado pronto, espera unos segundos y vuelve a comprobar.
+
+**No uses para esta instalación** `http://localhost/Mantenimientos-Laravel/public`, el puerto 8080 de otro proyecto ni `http://127.0.0.1:8000`: pueden ejecutar otra configuración o conectarse a una base diferente.
+
+### Iniciar si PowerShell bloquea scripts
+
+Los comandos anteriores ya ejecutan el wrapper con `ExecutionPolicy Bypass` únicamente para ese proceso. No es necesario modificar permanentemente la política de ejecución de Windows ni abrir PowerShell como administrador.
+
+## 3. Detener y volver a iniciar sin perder información
+
+Desde la misma carpeta:
 
 ```powershell
-php artisan storage:link
+# Detener solamente esta aplicación y su MariaDB
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 stop app db
+
+# Volver a iniciar conservando la base y los archivos
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 up -d app
 ```
 
-9. Compila los assets:
+Los volúmenes permanecen. **No utilices `down -v`, `docker volume prune` ni elimines volúmenes desde Docker Desktop.**
+
+Para reiniciar solo Laravel si fuera necesario:
 
 ```powershell
-npm run dev
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 restart app
 ```
 
-10. Inicia la aplicacion:
+Esto no reconstruye el código. Espera de nuevo a que el servidor responda.
+
+## 4. Después de modificar PHP, Blade o configuración del proyecto
+
+La imagen contiene el código: guardar un archivo en Windows no lo actualiza automáticamente en el contenedor. Tras revisar los cambios:
 
 ```powershell
-php artisan serve
+Set-Location -LiteralPath "C:\xampp\htdocs\Mantenimientos-Laravel"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 up -d --build app
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app php artisan view:clear
 ```
 
-## Configuracion `.env`
+La reconstrucción conserva los volúmenes. `view:clear` elimina únicamente vistas compiladas, no evidencias. El arranque **no importa SQL, no ejecuta migraciones, no regenera claves y no carga datos de demostración**.
 
-Valores importantes a revisar:
-
-```env
-APP_NAME=Mantenimientos
-APP_ENV=local
-APP_DEBUG=true
-APP_URL=http://localhost
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=tu_base_de_datos
-DB_USERNAME=tu_usuario
-DB_PASSWORD=tu_password
-```
-
-## Dependencias de PHP
-
-Definidas en `composer.json`:
-
-- `laravel/framework`
-- `laravel/sanctum`
-- `laravel/tinker`
-- `guzzlehttp/guzzle`
-
-Dependencias de desarrollo:
-
-- `fakerphp/faker`
-- `laravel/sail`
-- `mockery/mockery`
-- `nunomaduro/collision`
-- `phpunit/phpunit`
-- `spatie/laravel-ignition`
-
-## Dependencias de frontend
-
-Definidas en `package.json`:
-
-- `axios`
-- `laravel-mix`
-- `lodash`
-- `postcss`
-
-Scripts utiles:
+Si se modifican CSS/JavaScript fuente y se necesita compilar, se utiliza el perfil existente:
 
 ```powershell
-npm run dev
-npm run watch
-npm run prod
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 --profile tools run --rm assets
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 up -d --build app
 ```
 
-## Autenticacion y permisos
+Ese comando ejecuta `npm ci` y Laravel Mix y modifica assets generados en `public`: revisar su diff. No es necesario compilar para arrancar cada día. No ejecutar `npm audit fix --force` ni actualizar dependencias incidentalmente.
 
-- El login consulta `usuarios_sistema`.
-- El password se valida contra `password_hash`.
-- El usuario debe tener `estado = 1`.
-- El acceso al panel requiere un rol admin.
-- Roles aceptados para entrar al panel:
-  - `admin`
-  - `administrador`
-  - `superadmin`
-
-## Modulos del panel
-
-### Login
-
-- Ruta: `/login`
-- Login con correo y contraseña.
-- Limite de intentos por correo e IP.
-
-### Panel principal
-
-- Ruta: `/panel`
-- Redirecciona a las vistas del panel segun `apartado` cuando aplique.
-
-### Reportes
-
-- Ruta: `/panel/reportes`
-- Resume el estado semestral de mantenimientos.
-
-### Proximos
-
-- Ruta: `/panel/proximos`
-- Permite listar y programar mantenimientos proximos.
-- Solo acepta fechas de lunes a viernes al programar.
-
-### Programados
-
-- Ruta: `/panel/programados`
-- Permite marcar un mantenimiento como realizado.
-- Sube constancia en PDF.
-- Genera el siguiente mantenimiento automaticamente.
-
-### Hechos
-
-- Ruta: `/panel/hechos`
-- Muestra los mantenimientos ejecutados y sus evidencias.
-
-### Usuarios
-
-- Ruta: `/panel/usuarios`
-- Permite crear, editar, activar o desactivar y eliminar usuarios del inventario.
-
-### Configuracion
-
-- Ruta: `/panel/configuracion`
-- Permite registrar tecnicos y revertir acciones recientes por codigo activo.
-
-## Rutas principales
-
-```php
-/          -> redirige a login o panel
-/login     -> formulario de autenticacion
-/logout    -> cierre de sesion
-/panel     -> panel principal
-/panel/reportes
-/panel/usuarios
-/panel/configuracion
-/panel/proximos
-/panel/programados
-/panel/hechos
-/panel/evidencia/{mantenimientoId}
-```
-
-## Base de datos legacy
-
-La aplicacion asume que ya existen las tablas principales del sistema legacy. En particular:
-
-- `usuarios_sistema` para autenticacion.
-- `usuarios` para activos/equipos.
-- `mantenimientos` para el historial.
-- `areas` para catalogacion.
-- `tecnicos` para responsables.
-
-Las migraciones incluidas aqui agregan compatibilidad y campos nuevos, pero no reconstruyen toda la base legacy desde cero.
-
-### Campos relevantes esperados
-
-En `usuarios_sistema`:
-
-- `id`
-- `nombre`
-- `correo`
-- `password_hash`
-- `rol`
-- `estado`
-- `ultimo_acceso`
-
-En `usuarios` y `mantenimientos` se usan campos como:
-
-- `codigo_activo`
-- `serial_equipo`
-- `tipo_equipo`
-- `area_id`
-- `estado_usuario`
-- `proxima_fecha_mantenimiento`
-- `ultima_fecha_mantenimiento`
-- `ultima_fecha_ejecucion`
-- `ultimo_mantenimiento_id`
-- `ultimo_mantenimiento_estado`
-- `fecha_programada`
-- `fecha_ejecucion`
-- `tecnico_responsable`
-- `evidencia_pdf`
-
-## Pruebas
-
-Ejecutar la suite:
+## 5. Diagnóstico sin reparar ni alterar datos
 
 ```powershell
-php artisan test
+# Servicios de este proyecto
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 ps -a
+
+# Logs recientes (pueden contener información sensible: no publicarlos sin revisar)
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 logs --tail 50 app db
+
+# Rutas y versiones dentro del entorno correcto
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app php artisan --version
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app php -v
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app composer --version
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app php artisan route:list
 ```
 
-Las pruebas actuales cubren, entre otras cosas:
-
-- autorizacion del panel
-- flujo de programados a hechos
-- descarga y visualizacion de evidencia PDF
-- CRUD de usuarios
-- reversiones por codigo activo
-- busquedas por serial, area y codigo activo
-
-## Notas operativas
-
-- Si el archivo PDF de evidencia se guarda en `storage/app/public`, recuerda ejecutar `php artisan storage:link`.
-- El modulo de reportes usa periodos semestrales por defecto.
-- La busqueda del panel esta pensada para datos legacy y normaliza texto cuando hace falta.
-- Si cambias vistas o assets, recompila con `npm run dev` o `npm run prod`.
-
-## Estructura general
-
-- `app/Http/Controllers`: controladores del login y panel.
-- `app/Services/Legacy`: repositorios y reglas de negocio sobre tablas legacy.
-- `app/Services/SemestreService.php`: calculo de periodos semestrales.
-- `resources/views/panel`: vistas del panel.
-- `routes/web.php`: rutas publicas y protegidas.
-- `tests/Feature`: pruebas de integracion del panel.
-
-## Comandos utiles
+Si el puerto 8082 está ocupado, identifica primero al responsable:
 
 ```powershell
-php artisan route:list
-php artisan config:clear
-php artisan cache:clear
-php artisan view:clear
-php artisan test
+Get-NetTCPConnection -LocalPort 8082 -State Listen |
+    Select-Object LocalAddress, LocalPort, OwningProcess
 ```
 
-## License
+No detengas procesos desconocidos ni cambies el puerto o el nombre de proyecto a ciegas: podrías abrir otra instalación o crear volúmenes vacíos.
+
+## 6. Docker y XAMPP: no son dos formas equivalentes de arrancar
+
+XAMPP puede seguir instalado y atender otros proyectos. **Este proyecto habitual ya no necesita sus botones Start de Apache/MySQL.** No lo desinstales ni detengas servicios de otros proyectos por esta guía.
+
+Ejecutar `php artisan serve` desde Windows, o abrir el proyecto mediante Apache, puede leer el `.env` local y apuntar a la base antigua de XAMPP. No garantiza usar `mantenimientos_ti_sgi` ni las mismas dependencias que Docker. No se documenta como alternativa operativa intercambiable.
+
+Si se necesita específicamente ejecutar la aplicación fuera de Docker, debe prepararse y validarse esa conexión/versiones por separado. No copiar claves ni apuntar XAMPP al directorio de datos de MariaDB Docker.
+
+Para administrar bases con phpMyAdmin, no asumir que el phpMyAdmin de XAMPP muestra MariaDB Docker. El servicio `db` de este proyecto no publica 3306 y Compose no incluye phpMyAdmin. No es necesario instalarlo ni exponer la BD para utilizar TI/SGI.
+
+## 7. Estado funcional actual
+
+### TI
+
+- Autenticación sobre `usuarios_sistema`, no sobre `users`.
+- Inventario, reportes semestrales, próximos, programados, realizados y notificaciones.
+- Programación y ejecución con evidencia PDF, eventos e historial compatible con legacy.
+- Gestión de personas, asignaciones y devoluciones de equipos, con historial y controles documentados en ADR 0021 y 0022.
+- Compatibilidad de navegación legacy por `apartado`.
+
+### SGI
+
+- Cronograma con campos del formato SGI-FOR-015, elementos y planes independientes de TI.
+- Frecuencias predefinidas/personalizadas, anclajes y múltiples ocurrencias mensuales.
+- Próximos calculados sin escribir al consultar; programación con snapshot y validación en servidor.
+- Programados, ejecuciones completas y consulta de ejecutados; constancia PDF opcional según ADR 0020.
+- Propuestas revisables y confirmaciones, conservadas para sus consumidores.
+- Permisos SGI explícitos, revocación y protección del último administrador.
+- Selector de módulos y shell visual compartidos con TI, sin mezclar permisos o notificaciones.
+
+La programación/ejecución operativa actual se amplía en ADR 0018–0020; no interpretar las exclusiones históricas del primer piloto como ausencia actual de esas funciones. No se afirma que estén implementados todos los requisitos futuros (indicadores, costos, cierre anual, etc.).
+
+### Rutas de entrada
+
+| Apartado | Ruta |
+|---|---|
+| Login compartido | `/login` |
+| TI | `/panel` |
+| Inventario TI | `/panel/usuarios` |
+| Próximos TI | `/panel/proximos` |
+| Programados TI | `/panel/programados` |
+| Realizados TI | `/panel/hechos` |
+| Cronograma SGI | `/sgi` |
+| Próximos SGI | `/sgi/proximos` |
+| Programados SGI | `/sgi/programados` |
+| Ejecutados SGI | `/sgi/ejecutados` |
+| Revisión de propuesta | `/sgi/proposals/{uuid}` |
+| Administración SGI backend | `/sgi/security` |
+
+Usa tu cuenta habitual y contraseña existente. No se publican contraseñas reales ni se utilizan cuentas de demo en la aplicación integrada. El acceso TI admite los roles legacy autorizados; SGI requiere `sgi.access` y el permiso específico. Ser administrador TI no concede SGI automáticamente.
+
+## 8. Datos, evidencias y recuperación
+
+La integración autorizada recuperó TI desde el SQL del responsable, verificó conteos y hashes e incorporó las estructuras SGI vacías al inicio. **Eso no significa que la base siga vacía ni que los conteos de integración sean conteos actuales.**
+
+- La BD y las evidencias viven en volúmenes Docker; Git no las transporta.
+- El `storage/app/public` de Windows no se sincroniza automáticamente con el volumen de evidencias.
+- La configuración privada `.docker.env` no está en Git. Conservar sus claves; no regenerarlas ni sobrescribirla.
+- Se conservaron las rutas de dos evidencias ausentes al integrar: mantenimientos 65 y 73. Su recuperación sigue documentada; no reasignar PDFs por nombre solamente.
+- Un SQL anterior no respalda nuevos registros posteriores ni los archivos PDF. Para recuperación integral se necesitan ambos.
+- No ejecutar inicializadores de demo, importaciones SQL, bootstrap de administrador ni migraciones como parte del arranque normal.
+- Las migraciones raíz asumen un esquema legacy existente; no son una reconstrucción automática completa.
+
+Detalle de la integración: [TI + SGI](docs/development/ti-sgi-integration.md).
+Backups y restauración: [guía Docker](docs/development/docker-windows.md). Cualquier restauración requiere destino verificado, autorización y controles de integridad; no se ejecuta por seguir las instrucciones de inicio.
+
+## 9. Instalar en otro computador
+
+**No es lo mismo que iniciar esta instalación ya preparada.** Clonar el código no recupera la BD, los PDF ni las claves locales.
+
+1. Instalar/abrir Docker Desktop con contenedores Linux.
+2. Obtener la rama y commit correctos sin sobrescribir cambios.
+3. Revisar la guía Docker y preparar un proyecto/puerto sin colisiones.
+4. Solo si no existe configuración, inicializarla según la guía y el destino elegido.
+5. Recuperar un bundle autorizado y verificado en un destino vacío; conservar la clave adecuada si hay información cifrada.
+6. Revisar y autorizar migraciones pendientes, sin cargar demos.
+7. Validar TI, SGI, permisos y evidencias antes de adoptarlo como entorno habitual.
+
+No ejecutar `Initialize-Docker.ps1` sobre la configuración actual ni `Initialize-LocalDemo.php` sobre la base habitual.
+
+## 10. Pruebas automatizadas aisladas
+
+No ejecutar `php artisan test` en el servicio `app` ni sobre XAMPP: contienen o pueden apuntar a información que debe conservarse.
+
+Para una ejecución autorizada, usando el perfil existente:
+
+```powershell
+Set-Location -LiteralPath "C:\xampp\htdocs\Mantenimientos-Laravel"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 --profile test up -d --wait test-db
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 --profile test run --build --rm tests
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 --profile test stop test-db
+```
+
+Revisar el resultado de `run` antes de considerar la validación exitosa; `stop` no acredita que las pruebas hayan pasado. `docker/test.sh` ejecuta la suite Feature/Unit y luego integración SGI. `test-db` usa tmpfs, credenciales sintéticas, sin puerto público y volúmenes de archivos separados. No mantener una preview sintética usando esa misma BD mientras corre la suite.
+
+Para revisar solo documentación basta contenido, referencias y `git diff --check`; no se requiere arrancar la aplicación ni ejecutar pruebas.
+
+## 11. Sincronización horaria TI (no es parte del arranque web)
+
+El código agenda `mantenimientos:sincronizar-proximos` cada hora con `withoutOverlapping`, pero Compose no inicia un scheduler para esta aplicación.
+
+Solo tras autorizar su activación, en otra terminal:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 exec -T app php artisan schedule:work
+```
+
+**Este proceso escribe cuando se ejecuta la tarea.** No iniciarlo simultáneamente en ambos computadores sobre copias que se pretenden mantener como una única fuente vigente. Para detener el proceso interactivo, usar Ctrl+C en esa terminal.
+
+## 12. Tecnologías y documentación
+
+| Componente | Declaración / referencia validada |
+|---|---|
+| Laravel | `^13.0`; entorno documentado 13.46.0 |
+| PHP | `^8.4.1`; imagen fijada 8.4.28 |
+| Composer | Imagen fijada por digest; entorno documentado 2.11.3 |
+| MariaDB | Imagen 11.4 fijada por digest; entorno documentado 11.4.14 |
+| Frontend | Blade, Laravel Mix 6 y Webpack; no Vite |
+| Node para assets | Imagen fijada por digest; referencia documentada 22.24.0 |
+| Pruebas | PHPUnit `^12.5`, Feature/Unit e integración SGI |
+
+Las versiones del PHP/Node instalados en Windows no determinan las que ejecuta el contenedor. Revisar manifests, lockfiles e imágenes antes de actualizar dependencias.
+
+- [Instrucciones de trabajo](AGENTS.md)
+- [Arquitectura](docs/architecture/overview.md)
+- [Operación Docker y recuperación](docs/development/docker-windows.md)
+- [Integración de datos TI + SGI](docs/development/ti-sgi-integration.md)
+- [Compatibilidad legacy](docs/legacy/legacy-compatibility.md)
+- [Estrategia de pruebas](docs/testing/testing-strategy.md)
+- [Decisiones arquitectónicas](docs/adr/)
+
+## Licencia
 
 MIT.
