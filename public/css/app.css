@@ -392,7 +392,6 @@ body.dashboard-modern .panel-card-header {
     margin-bottom: 18px;
 }
 
-body.dashboard-modern .panel-card-header .section-kicker,
 body.dashboard-modern .panel-card-header .panel-section-title,
 body.dashboard-modern .panel-card-header .panel-section-subtitle {
     margin-top: 0;
@@ -530,8 +529,18 @@ body.dashboard-modern .panel-filter-copy {
     min-width: 0;
 }
 
-body.dashboard-modern .panel-filter-kicker {
+body.dashboard-modern .panel-filter-title {
     margin: 0;
+}
+
+body.dashboard-modern .panel-fieldset-title {
+    margin: 0 0 12px;
+    color: #0f172a;
+    font-family: var(--panel-font-base);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 body.dashboard-modern .panel-filter-subtitle {
@@ -862,9 +871,6 @@ body.dashboard-modern .module-header {
     margin-bottom: 32px !important;
 }
 
-body.dashboard-modern .module-header-kicker,
-body.dashboard-modern .section-kicker,
-body.dashboard-modern .page-header-kicker,
 body.dashboard-modern th {
     font-weight: 600 !important;
     letter-spacing: .14em !important;
@@ -1540,14 +1546,6 @@ body.dashboard-modern .app-context {
     min-width: 0;
 }
 
-body.dashboard-modern .app-context-kicker {
-    color: #2563eb;
-    font-size: .72rem;
-    font-weight: 700;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-}
-
 body.dashboard-modern .app-context strong {
     color: #171a1f;
     font-size: 1rem;
@@ -2075,12 +2073,6 @@ body.dashboard-modern .wrap {
 
 body.dashboard-modern .module-header {
     margin-bottom: 20px !important;
-}
-
-body.dashboard-modern .module-header-kicker,
-body.dashboard-modern .section-kicker,
-body.dashboard-modern .page-header-kicker {
-    letter-spacing: .12em !important;
 }
 
 body.dashboard-modern .module-header-title {

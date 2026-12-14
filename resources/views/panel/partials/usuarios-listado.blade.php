@@ -42,9 +42,7 @@
 <section class="card users-module-shell users-module-shell--table" id="usuarios-listado" data-panel-filter-live-target>
     <div class="panel-card-header panel-topline-spaced">
         <div class="panel-title-block">
-            <p class="section-kicker">Listado</p>
             <h2 class="panel-section-title">Usuarios por &aacute;rea</h2>
-            <p class="muted panel-section-subtitle">La agrupaci&oacute;n es visual y no altera el comportamiento del backend.</p>
         </div>
         <div class="panel-meta-row">
             <span class="chip chip--neutral">{{ $totalUsuarios }} registro(s)</span>
@@ -91,8 +89,8 @@
                             $accionesFila = [
                                 [
                                     'type' => 'link',
-                                    'label' => 'Historial / Reasignar equipo',
-                                    'href' => route('panel.equipo.asignaciones',$fila['id']),
+                                    'label' => 'Ficha del equipo / Observaciones',
+                                    'href' => route('panel.equipo.observaciones', ['id'=>$fila['id']] + request()->only('page','area_id','q_usuarios','estado_usuario')),
                                 ],
                                 [
                                     'type' => 'link',

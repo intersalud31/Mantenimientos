@@ -48,7 +48,6 @@
 <main class="wrap">
     <section class="module-header" aria-label="Ejecutados">
         <div class="module-header-copy">
-            <p class="module-header-kicker">Historial</p>
             <h1 class="module-header-title">Ejecutados</h1>
             <p class="module-header-subtitle">Historial operativo de mantenimientos ejecutados durante el periodo seleccionado.</p>
         </div>
@@ -58,7 +57,6 @@
         <div class="users-module-shell users-module-shell--head">
             <div class="users-toolbar users-toolbar--integrated">
                 <div>
-                    <p class="section-kicker">Gestión</p>
                     <h2 class="panel-section-title">Buscar mantenimientos</h2>
                     <p class="muted panel-section-subtitle">Busca por usuario, área o código de activo.</p>
                 </div>
@@ -98,7 +96,6 @@
         <div id="tabla-realizados">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <p class="section-kicker">Listado</p>
                     <h2 class="panel-section-title">Mantenimientos realizados</h2>
                     <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ $pagina ?? 1 }} de {{ $totalPaginas ?? 1 }}</p>
                 </div>
@@ -238,7 +235,6 @@
                             <path d="M8 3.75V6m8-2.25V6M4.75 9h14.5M6.5 5.25h11A1.75 1.75 0 0 1 19.25 7v10.5A1.75 1.75 0 0 1 17.5 19.25h-11A1.75 1.75 0 0 1 4.75 17.5V7A1.75 1.75 0 0 1 6.5 5.25Zm2.5 7.5h2.25m2.5 0H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                         </svg>
                     </span>
-                    <p class="modal-panel-kicker">Detalle validado</p>
                     <h4 id="detalle-realizado-titulo">Información del mantenimiento realizado</h4>
                     <p class="modal-panel-texto">Consulta la ejecución, las observaciones registradas y la constancia PDF del cierre realizado.</p>
                 </div>

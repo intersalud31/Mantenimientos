@@ -144,20 +144,6 @@
             max-width: 560px;
         }
 
-        .auth-eyebrow {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            margin: 0 0 18px;
-            padding: 8px 12px;
-            border: 1px solid rgba(255, 255, 255, .18);
-            border-radius: 999px;
-            background: rgba(255, 255, 255, .1);
-            color: rgba(255, 255, 255, .86);
-            font-size: .78rem;
-            font-weight: 650;
-        }
-
         .auth-visual-title {
             margin: 0;
             max-width: 620px;
@@ -451,7 +437,6 @@
                 </div>
 
                 <div class="auth-visual-content">
-                    <p class="auth-eyebrow">Plataforma administrativa segura</p>
                     <h2 class="auth-visual-title">Control operativo para equipos, usuarios y mantenimientos.</h2>
                     <p class="auth-visual-text">
                         Administra programaciones, ejecuciones y reportes desde un entorno confiable para el equipo de tecnología.

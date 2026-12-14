@@ -47,7 +47,6 @@
     <main class="wrap reportes-stack">
         <section class="module-header" aria-label="{{ $pageTitle ?? 'Detalle' }}">
             <div class="module-header-copy">
-                <p class="module-header-kicker">Reportes</p>
                 <h1 class="module-header-title">{{ $pageTitle ?? 'Detalle del Dashboard' }}</h1>
                 <p class="module-header-subtitle">{{ $pageSubtitle ?? '' }}</p>
             </div>
@@ -57,7 +56,6 @@
             <div class="users-module-shell users-module-shell--head">
                 <div class="users-toolbar users-toolbar--integrated">
                     <div>
-                        <p class="section-kicker">Gestión</p>
                         <h2 class="panel-section-title">{{ $searchLabel ?? 'Buscar registros' }}</h2>
                         <p class="muted panel-section-subtitle">Busca por usuario, área o código de activo.</p>
                     </div>
@@ -88,7 +86,6 @@
         <section class="card panel-card" id="dashboard-detalle-listado">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <p class="section-kicker">{{ $sectionKicker ?? 'Detalle' }}</p>
                     <h2 class="panel-section-title">{{ $sectionTitle ?? 'Registros del indicador' }}</h2>
                     <p class="muted panel-section-subtitle">{{ $sectionSubtitle ?? ('Total: ' . ($total ?? 0)) }}</p>
                     @if (!empty($sectionMeta ?? ''))

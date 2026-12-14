@@ -15,6 +15,8 @@
 @php
     $formClasses = trim('panel-filter-card' . ($live ? ' panel-filter-card--live' : ''));
     $gridClasses = trim('panel-filter-grid ' . $gridClass);
+    $normalizeHeading = static fn ($text) => mb_strtolower(trim(html_entity_decode(strip_tags((string) $text), ENT_QUOTES | ENT_HTML5, 'UTF-8')), 'UTF-8');
+    $showSubtitle = $subtitle !== null && $subtitle !== '' && $normalizeHeading($subtitle) !== $normalizeHeading($title);
 @endphp
 
 <form
@@ -28,9 +30,9 @@
             <div class="panel-filter-header">
                 <div class="panel-filter-copy">
                     @if ($title !== null && $title !== '')
-                        <p class="section-kicker panel-filter-kicker">{{ $title }}</p>
+                        <h2 class="panel-section-title panel-filter-title">{{ $title }}</h2>
                     @endif
-                    @if ($subtitle !== null && $subtitle !== '')
+                    @if ($showSubtitle)
                         <p class="muted panel-filter-subtitle">{{ $subtitle }}</p>
                     @endif
                 </div>

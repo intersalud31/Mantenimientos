@@ -19,7 +19,6 @@
     <main class="wrap">
         <section class="module-header" aria-label="{{ $titulo ?? 'Notificaciones' }}">
             <div class="module-header-copy">
-                <p class="module-header-kicker">Notificaciones</p>
                 <h1 class="module-header-title">{{ $titulo ?? 'Notificaciones' }}</h1>
                 <p class="module-header-subtitle">{{ $subtitulo ?? 'Consulta las alertas operativas de mantenimiento.' }}</p>
             </div>
@@ -28,7 +27,6 @@
         <section class="card panel-card">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <p class="section-kicker">Listado</p>
                     <h2 class="panel-section-title">{{ $tituloListado ?? 'Notificaciones' }}</h2>
                     <p class="muted panel-section-subtitle">
                         {{ $descripcionListado ?? 'Alertas disponibles para el periodo actual.' }}

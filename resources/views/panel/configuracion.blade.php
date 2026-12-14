@@ -372,7 +372,6 @@
     <main class="wrap">
         <section class="module-header" aria-label="Configuración">
             <div class="module-header-copy">
-                <p class="module-header-kicker">Administración</p>
                 <h1 class="module-header-title">Configuración</h1>
                 <p class="module-header-subtitle">Administración de técnicos y gestión segura del estado actual de cada mantenimiento.</p>
             </div>
@@ -394,7 +393,6 @@
             <section class="card users-module-shell users-module-shell--head config-section">
                 <div class="users-toolbar users-toolbar--integrated">
                     <div>
-                        <p class="section-kicker">Gestión</p>
                         <h2 class="panel-section-title">Registrar técnico</h2>
                         <p class="muted panel-section-subtitle">Agrega los responsables disponibles para la ejecución de mantenimientos.</p>
                     </div>
@@ -423,7 +421,6 @@
             <section class="card users-module-shell users-module-shell--table config-section">
                 <div class="panel-card-header panel-topline-spaced">
                     <div class="panel-title-block">
-                        <p class="section-kicker">Técnicos</p>
                         <h2 class="panel-section-title">Técnicos activos</h2>
                         <p class="muted panel-section-subtitle">Responsables disponibles para asignar mantenimientos.</p>
                     </div>
@@ -454,7 +451,6 @@
             <section class="card users-module-shell users-module-shell--head config-section" id="configuracion-reversion">
                 <div class="users-toolbar users-toolbar--integrated">
                     <div>
-                        <p class="section-kicker">Gestión de estados</p>
                         <h2 class="panel-section-title">Gestionar estado del mantenimiento</h2>
                         <p class="muted panel-section-subtitle">Busca un usuario o equipo, revisa su estado vigente y aplica solo transiciones seguras del semestre actual.</p>
                     </div>

@@ -49,7 +49,6 @@
     <main class="wrap reportes-stack">
         <section class="module-header" aria-label="Reportes">
             <div class="module-header-copy">
-                <p class="module-header-kicker">Reportes</p>
                 <h1 class="module-header-title">Equipos no exigibles</h1>
                 <p class="module-header-subtitle">Consulta los equipos activos cuya siguiente exigencia de mantenimiento queda fuera del semestre vigente.</p>
             </div>
@@ -59,7 +58,6 @@
             <div class="users-module-shell users-module-shell--head">
                 <div class="users-toolbar users-toolbar--integrated">
                     <div>
-                        <p class="section-kicker">Gestión</p>
                         <h2 class="panel-section-title">Buscar equipos</h2>
                         <p class="muted panel-section-subtitle">Busca por usuario, área o código de activo.</p>
                     </div>
@@ -113,7 +111,6 @@
         <section class="card panel-card">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <p class="section-kicker">Listado</p>
                     <h2 class="panel-section-title">Equipos no exigibles del semestre vigente</h2>
                     <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ (int) ($paginaActual ?? 1) }} de {{ (int) ($totalPaginasReporte ?? 1) }}</p>
                 </div>

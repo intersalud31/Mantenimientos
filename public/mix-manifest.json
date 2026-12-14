@@ -1,6 +1,6 @@
 {
     "/js/app.js": "/js/app.js",
     "/js/usuarios-async.js": "/js/usuarios-async.js",
-    "/css/app.css": "/css/app.css",
-    "/css/typography.css": "/css/typography.css"
+    "/css/typography.css": "/css/typography.css",
+    "/css/app.css": "/css/app.css"
 }

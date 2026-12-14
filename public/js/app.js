@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var toggle = group.querySelector('[data-app-module-toggle]');
       var panel = group.querySelector('[data-app-module-panel]');
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-      toggle.setAttribute('aria-label', (open ? 'Contraer' : 'Desplegar') + ' ' + toggle.dataset.moduleLabel);
+      toggle.setAttribute('aria-label', "".concat(open ? 'Contraer' : 'Desplegar', " ").concat(toggle.dataset.moduleLabel));
       toggle.querySelector('[data-app-module-action]').textContent = open ? 'Ocultar opciones' : 'Ver opciones';
       panel.hidden = !open;
     };
@@ -126,10 +126,18 @@ document.addEventListener('DOMContentLoaded', function () {
       if (event.key === 'Escape') {
         if (appSidebar.contains(document.activeElement)) {
           var group = document.activeElement.closest('[data-app-nav-group]');
-          var nested = group && group.querySelector('[data-app-nav-toggle][aria-expanded="true"]');
-          if (nested) { nested.click(); nested.focus(); return; }
+          var nested = group === null || group === void 0 ? void 0 : group.querySelector('[data-app-nav-toggle][aria-expanded="true"]');
+          if (nested) {
+            nested.click();
+            nested.focus();
+            return;
+          }
           var moduleGroup = document.activeElement.closest('[data-app-module-group]');
-          if (moduleGroup) { setModuleOpen(moduleGroup, false); moduleGroup.querySelector('[data-app-module-toggle]').focus(); return; }
+          if (moduleGroup) {
+            setModuleOpen(moduleGroup, false);
+            moduleGroup.querySelector('[data-app-module-toggle]').focus();
+            return;
+          }
         }
         closeMobileSidebar();
         if (!desktopQuery.matches) appSidebarToggle.focus();
@@ -1107,17 +1115,17 @@ document.addEventListener('DOMContentLoaded', function () {
     };
     var closeModal = function closeModal() {
       if (document.body.classList.contains('sgi')) {
-        var sgiUrl = new URL(window.location.href);
-        sgiUrl.searchParams.delete('element_edit');
-        sgiUrl.searchParams.delete('plan_edit');
-        if (sgiUrl.hash === '#element-form') sgiUrl.hash = '';
-        window.history.replaceState({}, '', sgiUrl);
+        var url = new URL(window.location.href);
+        url.searchParams["delete"]('element_edit');
+        url.searchParams["delete"]('plan_edit');
+        if (url.hash === '#element-form') url.hash = '';
+        window.history.replaceState({}, '', url);
       }
       if (closeUrl !== '') {
-        var url = new URL(window.location.href);
-        url.searchParams["delete"]('editar_usuario_id');
-        url.searchParams["delete"]('nuevo_usuario');
-        window.history.replaceState({}, '', url);
+        var _url = new URL(window.location.href);
+        _url.searchParams["delete"]('editar_usuario_id');
+        _url.searchParams["delete"]('nuevo_usuario');
+        window.history.replaceState({}, '', _url);
       }
       modal.hidden = true;
       modal.setAttribute('aria-hidden', 'true');
@@ -1512,6 +1520,19 @@ __webpack_require__.r(__webpack_exports__);
 // extracted by mini-css-extract-plugin
 
 
+/***/ }),
+
+/***/ "./resources/css/typography.css":
+/*!**************************************!*\
+  !*** ./resources/css/typography.css ***!
+  \**************************************/
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
+
+"use strict";
+__webpack_require__.r(__webpack_exports__);
+// extracted by mini-css-extract-plugin
+
+
 /***/ })
 
 /******/ 	});
@@ -1601,6 +1622,7 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 		// [resolve, reject, Promise] = chunk loading, 0 = chunk loaded
 /******/ 		var installedChunks = {
 /******/ 			"/js/app": 0,
+/******/ 			"css/typography": 0,
 /******/ 			"css/app": 0
 /******/ 		};
 /******/ 		
@@ -1651,8 +1673,9 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module depends on other loaded chunks and execution need to be delayed
-/******/ 	__webpack_require__.O(undefined, ["css/app"], () => (__webpack_require__("./resources/js/app.js")))
-/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["css/app"], () => (__webpack_require__("./resources/css/app.css")))
+/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/js/app.js")))
+/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/app.css")))
+/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/typography.css")))
 /******/ 	__webpack_exports__ = __webpack_require__.O(__webpack_exports__);
 /******/ 	
 /******/ })()

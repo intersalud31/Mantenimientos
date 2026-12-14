@@ -1,12 +1,12 @@
 @extends('sgi.layout')
 @section('content')
-<header><p class="section-kicker">Revisión previa</p><h1>Propuesta {{ $proposal->year }}</h1><p>{{ $proposal->status }} · Versión {{ $proposal->version }} · {{ count($proposal->rows) }} ocurrencias</p></header>
+<header><h1>Propuesta {{ $proposal->year }}</h1><p>{{ $proposal->status }} · Versión {{ $proposal->version }} · {{ count($proposal->rows) }} ocurrencias</p></header>
 @if($proposal->stale)<p class="sgi-message sgi-error" role="alert">Los elementos o planes cambiaron. Esta propuesta está desactualizada: genere una nueva.</p>@endif
 <section class="card"><h2>Revisar programación</h2><p class="mini">Cada ajuste conserva el periodo original y requiere motivo. Desmarque una ocurrencia para excluirla de esta confirmación, sin cancelarla ni eliminar históricos.</p>
 @forelse($rows as $key=>$row)
 <article class="sgi-row"><h3>{{ $row['element']['name'] }} · {{ $row['plan']['intervention'] }}</h3>
     <p>Original: {{ $row['window']['start'] }} → {{ $row['window']['end'] }} · {{ $row['window']['precision'] }} · Cantidad {{ $row['plan']['quantity'] }}</p>
-    <p class="mini">Responsable: {{ $row['plan']['responsible'] }}</p>
+    @if($row['plan']['responsible'] ?? '')<p class="mini">Responsable (registro anterior): {{ $row['plan']['responsible'] }}</p>@endif
     @if($proposal->status==='draft' && !$proposal->stale)
     <form method="post" action="{{ route('sgi.adjust',[$proposal->id,$key]) }}" data-sgi-form>@csrf
         <input type="hidden" name="version" value="{{ $proposal->version }}"><input type="hidden" name="page" value="{{ $rows->currentPage() }}">

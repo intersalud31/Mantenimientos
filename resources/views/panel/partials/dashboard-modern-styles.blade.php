@@ -418,15 +418,6 @@
     body.dashboard-modern .muted { color: #64748b; }
     body.dashboard-modern .mini { color: #64748b; font-size: .92rem; }
 
-    body.dashboard-modern .section-kicker {
-        margin: 0 0 10px;
-        color: #2563eb;
-        font-size: .75rem;
-        font-weight: 800;
-        letter-spacing: .16em;
-        text-transform: uppercase;
-    }
-
     body.dashboard-modern .hero-copy {
         max-width: 760px;
     }
@@ -443,15 +434,6 @@
     body.dashboard-modern .module-header-copy {
         min-width: 0;
         max-width: 820px;
-    }
-
-    body.dashboard-modern .module-header-kicker {
-        margin: 0 0 8px;
-        color: #2563eb;
-        font-size: .75rem;
-        font-weight: 800;
-        letter-spacing: .16em;
-        text-transform: uppercase;
     }
 
     body.dashboard-modern .module-header-title {
@@ -1217,15 +1199,6 @@
         padding: 30px;
         display: grid;
         gap: 18px;
-    }
-
-    body.dashboard-modern .modal-panel-kicker {
-        color: #2563eb;
-        margin: 0 0 10px;
-        font-size: .75rem;
-        font-weight: 800;
-        letter-spacing: 0;
-        text-transform: none;
     }
 
     body.dashboard-modern .modal-panel-cabecera h4 {

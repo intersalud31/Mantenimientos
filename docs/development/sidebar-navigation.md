@@ -26,3 +26,28 @@ Validación local: render HTTP autorizado, TI sin SGI y cuenta con ambos módulo
 Edge a 1440/390px, exclusión de Planes, enlaces conservados, módulo inicial,
 alternancia y cierre sin recarga, página activa, Enter/Espacio/Escape y foco.
 No constituye una auditoría WCAG completa ni una prueba con lector de pantalla.
+
+## Encabezados y tipografia (14/12/2026)
+
+Se retiran de TI, SGI, acceso y modales las etiquetas decorativas superiores
+azules en mayusculas. El contexto de la barra superior conserva un solo titulo.
+Los titulos necesarios, como Periodo de consulta y Cumplimiento, permanecen
+como encabezados normales con la tipografia compartida existente (SF del sistema
+cuando este disponible e InterVariable de respaldo). No se cambia la fuente.
+
+Los componentes de encabezado y filtros omiten subtitulos identicos al titulo,
+comparando sin distinguir mayusculas ni entidades HTML. Se conservan descripciones
+utiles, etiquetas de campos, leyendas accesibles, enlaces y colores funcionales
+de acciones e indicadores; no se oculta texto globalmente mediante CSS.
+
+Se sincroniza resources/css/app.css con la distribucion ya publicada en
+public/css/app.css antes de recompilar: habia ajustes de sidebar y ancho solo
+en el compilado. Esto evita perderlos en la generacion y deja los estilos fuente
+como referencia para futuras compilaciones. No se modifican dependencias.
+
+Validacion: 6 pruebas de encabezados y 7 de JavaScript aprobadas; suite general
+aislada de 303 pruebas, 1976 aserciones, con los mismos dos fallos TI preexistentes
+de GestionEstadoMantenimientoServiceTest. Compilacion Mix y diff revisados.
+21 paginas autenticadas HTTP 200 sin etiquetas retiradas; ocho pantallas revisadas
+en navegador a 1440/390 px, con fuente consistente y sin desbordamiento de pagina.
+La comparacion de las 35 tablas tras las consultas no detecto cambios de datos.

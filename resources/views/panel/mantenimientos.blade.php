@@ -33,7 +33,6 @@
     @endphp
     <section class="module-header" aria-label="{{ $titulo ?? 'Mantenimientos' }}">
         <div class="module-header-copy">
-            <p class="module-header-kicker">Operación</p>
             <h1 class="module-header-title">{{ $titulo ?? 'Mantenimientos' }}</h1>
             <p class="module-header-subtitle">{{ $subtitulo ?? '' }}</p>
         </div>
@@ -43,7 +42,6 @@
         <div class="users-module-shell users-module-shell--head">
             <div class="users-toolbar users-toolbar--integrated">
                 <div>
-                    <p class="section-kicker">Gestión</p>
                     <h2 class="panel-section-title">Buscar mantenimientos</h2>
                     <p class="muted panel-section-subtitle">Busca por usuario, área o código de activo.</p>
                 </div>
@@ -83,7 +81,6 @@
         <div id="{{ $listadoId }}">
         <div class="panel-card-header">
             <div class="panel-title-block">
-                <p class="section-kicker">Listado</p>
                 <h2 class="panel-section-title">{{ $esProximos ? 'Mantenimientos por programar' : 'Mantenimientos programados' }}</h2>
                 <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ $pagina ?? 1 }} de {{ $totalPaginas ?? 1 }}</p>
             </div>

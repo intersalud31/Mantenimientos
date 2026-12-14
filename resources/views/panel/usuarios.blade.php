@@ -25,7 +25,6 @@
     <main class="wrap" data-users-async='@json($userAsyncActions)'>
         <section class="module-header" aria-label="Usuarios">
             <div class="module-header-copy">
-                <p class="module-header-kicker">Administraci&oacute;n</p>
                 <h1 class="module-header-title">Usuarios</h1>
                 <p class="module-header-subtitle">Administraci&oacute;n de usuarios, activos y gesti&oacute;n de estados.</p>
             </div>
@@ -122,7 +121,6 @@
         <section class="card users-module-shell users-module-shell--head">
             <div class="users-toolbar users-toolbar--integrated">
                 <div>
-                    <p class="section-kicker">Gesti&oacute;n</p>
                     <h2 class="panel-section-title">Buscar usuarios</h2>
                     <p class="muted panel-section-subtitle">Busca por nombre, c&oacute;digo de activo, serial o &aacute;rea.</p>
                 </div>
@@ -154,9 +152,7 @@
             <div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="crear-usuario-title" tabindex="-1">
                 <div class="user-modal-header">
                     <div>
-                        <p class="section-kicker">Nuevo registro</p>
                         <h2 id="crear-usuario-title" class="panel-section-title-lg">Crear usuario</h2>
-                        <p class="muted panel-section-subtitle">El formulario conserva exactamente los mismos campos, nombres y acci&oacute;n del backend.</p>
                     </div>
                     <button type="button" class="btn btn-ghost" data-user-create-close>Cerrar</button>
                 </div>
@@ -280,9 +276,7 @@
                 <div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="editar-usuario-title" tabindex="-1">
                     <div class="user-modal-header">
                         <div>
-                            <p class="section-kicker">Edici&oacute;n</p>
                             <h2 id="editar-usuario-title" class="panel-section-title-lg">Editar usuario</h2>
-                            <p class="muted panel-section-subtitle">Mant&eacute;n los datos del usuario y guarda los cambios sin perder el contexto actual.</p>
                         </div>
                         <button type="button" class="btn btn-ghost" data-user-edit-close>Cerrar</button>
                     </div>

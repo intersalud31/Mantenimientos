@@ -1,7 +1,7 @@
 @php
     $currentRoute = $activeRoute ?? optional(request()->route())->getName();
     $module = $module ?? 'ti';
-    $homeRoute = $module === 'sgi' ? 'sgi.index' : 'panel.reportes';
+    $homeRoute = $module === 'sgi' ? 'sgi.dashboard' : 'panel.reportes';
     $periodoConsulta = $periodoConsulta ?? null;
     $periodoQuery = [];
 
@@ -67,6 +67,7 @@
     ];
 
     $sgiSidebarEntries = [
+        ['type' => 'link', 'label' => 'Dashboard', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
         ['type' => 'link', 'label' => 'Cronograma', 'route' => 'sgi.index', 'icon' => 'CR'],
         ['type' => 'link', 'label' => 'Próximos', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
         ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
@@ -95,6 +96,7 @@
     }
 
     $contextTitle = trim((string) ($pageTitle !== '' ? $pageTitle : ($activeItemLabel !== '' ? $activeItemLabel : 'Panel')));
+    $normalizeHeading = static fn ($text) => mb_strtolower(trim(html_entity_decode(strip_tags((string) $text), ENT_QUOTES | ENT_HTML5, 'UTF-8')), 'UTF-8');
 @endphp
 
 @include('panel.partials.panel-assets')
@@ -222,11 +224,7 @@
         </button>
 
         <div class="app-context">
-            <span class="app-context-kicker">{{ $activeMenuLabel !== '' ? $activeMenuLabel : 'Panel' }}</span>
             <strong>{{ $contextTitle }}</strong>
-            @if ($pageSubtitle !== '')
-                <span>{{ $pageSubtitle }}</span>
-            @endif
         </div>
     </div>
 
@@ -309,7 +307,7 @@
             @if ($pageTitle !== '')
                 <h1>{{ $pageTitle }}</h1>
             @endif
-            @if ($pageSubtitle !== '')
+            @if ($pageSubtitle !== '' && $normalizeHeading($pageSubtitle) !== $normalizeHeading($pageTitle))
                 <p>{{ $pageSubtitle }}</p>
             @endif
         </div>

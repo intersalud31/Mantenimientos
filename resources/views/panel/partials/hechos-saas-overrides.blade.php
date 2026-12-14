@@ -64,14 +64,6 @@
         margin-bottom: 14px;
     }
 
-    body.dashboard-modern .page-header-kicker {
-        color: #64748b;
-        font-size: .72rem;
-        font-weight: 800;
-        letter-spacing: .14em;
-        text-transform: uppercase;
-    }
-
     body.dashboard-modern .page-header-title {
         margin: 0;
         font-size: clamp(1.45rem, 1.8vw, 1.9rem);
@@ -495,15 +487,6 @@
         width: 18px;
         height: 18px;
         display: block;
-    }
-
-    body.dashboard-modern .detalle-realizado-modal-dialogo .modal-panel-kicker {
-        margin: 2px 0 0;
-        font-size: .82rem;
-        letter-spacing: 0;
-        font-weight: 600;
-        text-transform: none;
-        color: #475569;
     }
 
     body.dashboard-modern .detalle-realizado-modal-dialogo .modal-panel-cabecera h4 {

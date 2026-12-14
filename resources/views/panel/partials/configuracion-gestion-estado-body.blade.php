@@ -63,7 +63,6 @@
         <section class="state-management-shell" aria-label="Gestión de estados">
             <section class="state-management-summary" aria-label="Usuario confirmado">
                 <div class="state-management-summary-main">
-                    <p class="section-kicker">Usuario confirmado</p>
                     <p class="state-management-summary-label">Usuario / Equipo</p>
                     <h3>{{ $usuarioResueltoNombre }}</h3>
                     <p class="state-management-summary-intro">Revisa el estado vigente del equipo antes de preparar cualquier transición.</p>
@@ -95,7 +94,7 @@
                 <input type="hidden" name="codigo_activo" value="{{ $usuarioResueltoCodigo }}">
 
                 <fieldset class="state-management-options" aria-label="Estados disponibles">
-                    <legend class="section-kicker">Selecciona el estado objetivo</legend>
+                    <legend class="panel-fieldset-title">Selecciona el estado objetivo</legend>
                     @foreach ($destinos as $destino)
                         @php
                             $valorDestino = (string) ($destino['estado_destino'] ?? '');
