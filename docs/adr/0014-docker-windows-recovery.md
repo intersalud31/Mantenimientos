@@ -1,4 +1,4 @@
-﻿# ADR 0014: desarrollo Windows independiente de XAMPP y recuperacion MariaDB
+# ADR 0014: desarrollo Windows independiente de XAMPP y recuperacion MariaDB
 
 Estado: entorno alternativo preparado y probado; original conservado.
 
@@ -115,3 +115,26 @@ https://laravel.com/docs/13.x/database
 https://docs.docker.com/compose/how-tos/project-name/
 https://docs.docker.com/engine/storage/volumes/
 https://mariadb.com/docs/server/clients-and-utilities/backup-restore-and-import-clients/mariadb-dump
+
+Notas de esta copia local, anteriores al despliegue del flujo SGI:
+
+Correccion posterior de acceso local: la nueva app y su BD estaban detenidas
+(salidas 143 y 0, respectivamente). Se iniciaron conservando volumenes. Para
+coexistir con localhost:8000, compose fija SESSION_COOKIE al nombre del proyecto;
+ambos entornos usaban mantenimientos_session, y las cookies no se aislan por puerto.
+Validacion HTTP con cuenta sintetica inexistente: GET 200, POST con CSRF y sesion
+valida vuelve con credenciales invalidas, sin error SQL. Cookie nueva comprobada:
+mantenimientos_recovery_v2_session. No se verifico password real ni se cambio
+ninguna contrasena. No hubo commit/push por esta correccion.
+
+Limpieza autorizada posterior: se retiraron ocho contenedores de mantenimientos
+(version anterior), recovery_verify, recovery_finalcheck y test-db detenido.
+Se conservaron todos los volumenes y archivos de los worktrees. Permanece un
+solo proyecto mantenimientos_recovery_v2, con app y db separados; solo 8080 sirve
+la aplicacion. No se uso prune ni down -v ni se eliminaron imagenes/respaldos.
+Verificacion: 15 tablas conservadas, hashes iguales en 14. usuarios_sistema sigue
+con dos registros; su hash cambio durante la ventana y se comprobo un inicio de
+sesion cuatro segundos despues del inventario inicial. No se ejecutaron SQL de
+escritura durante la limpieza. HTTP login 200 y MariaDB saludable.
+Los volumenes antiguos quedan disponibles para recuperacion; arrancar Compose
+desde el worktree viejo recrearia el grupo anterior. Usar esta rama y 8080.

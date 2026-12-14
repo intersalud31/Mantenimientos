@@ -1,4 +1,4 @@
-﻿# Docker en Windows: entorno local reproducible
+# Docker en Windows: entorno local reproducible
 
 ## Que queda preparado
 
@@ -216,3 +216,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docker.ps1 exec -T app php a
 Ese comando ESCRIBE cuando corresponde ejecutar la tarea. No se inicio durante
 la recuperacion para no modificar el snapshot restaurado. No hace falta ejecutarlo
 en ambos PC si solo uno se usa como fuente vigente de informacion.
+
+Notas de esta copia local, anteriores al despliegue del flujo SGI:
+
+Actualizacion posterior a la limpieza autorizada: solo permanece el grupo
+mantenimientos_recovery_v2 (app y db). Los contenedores de 8000 y de verificacion
+fueron retirados conservando sus volumenes. Para el trabajo diario usar esta rama
+y localhost:8080; no iniciar Compose desde el worktree viejo, pues recrearia el
+entorno anterior. Un grupo con dos servicios mantiene separados PHP y MariaDB.
+
+
+Despliegue local de SGI actualizado desde origin/feature/modulo-sgi (177f0c6):
+esta instalacion usa localhost:8080 y BD mantenimientos, no la instalacion 8082
+mantenimientos_ti_sgi documentada para el otro equipo. Se preservaron ajustes
+locales de cookie por proyecto y limpieza; patch/stash previo conservados.
+Con autorizacion explicita del responsable se aplicaron las cuatro migraciones
+SGI y bootstrap auditado solo para identidad 2. Huella de nombre/correo/password/
+rol TI/estado de las dos identidades igual antes/despues. Cuenta 1 sin herencia SGI.
+No se ejecutaron inicializadores demo ni se importo SQL de otra instalacion.
+Respaldo previo y posterior privados en .tools/sgi-update. Dos eventos programado
+se registraron a las 20:42:14/25 mientras la app seguia disponible, antes del
+nuevo contenedor iniciado a las 20:43:04 (Bogota): se conservaron sin rollback.
+TI mantiene 70 usuarios y 165 mantenimientos, ahora 31 eventos. Tablas operativas
+SGI inicialmente vacias. GET autenticados TI y /sgi 200 con sesion transitoria;
+login publico 200. No se solicito ni cambio password real. Pruebas aisladas:
+248/1604 y 3/54 correctas; tablas fuente no utilizadas para pruebas automaticas.
+La imagen ejecuta rutas/vistas/servicio SGI con hashes iguales al codigo actualizado.
+Se retiro el contenedor temporal test-db al cerrar; queda un grupo con app y db.
