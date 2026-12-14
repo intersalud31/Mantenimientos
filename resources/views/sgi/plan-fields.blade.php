@@ -16,7 +16,6 @@
             </select></label>
             <label>Proceso responsable<input name="responsible_process" maxlength="160" value="{{ old('responsible_process',$planEdit?->responsible_process) }}"></label>
             <label>Proveedor / Personal<input name="provider_personnel" maxlength="200" value="{{ old('provider_personnel',$planEdit?->provider_personnel) }}"></label>
-            <input type="hidden" name="responsible" value="{{ $planEdit?->responsible ?? 'Sin asignar' }}">
             <input type="hidden" name="{{ $quantityField }}" value="{{ $planEdit?->quantity ?? ($includeElement ? 1 : '') }}">
             <label>Fecha de inicio<input type="date" name="anchor" required value="{{ old('anchor',$planEdit?->anchor) }}"><span class="mini">La primera fecha prevista será al completar la frecuencia desde este inicio. Los periodos empiezan después de esta fecha.</span></label>
             <input type="hidden" name="until" value="{{ $planEdit?->until }}">

@@ -1,5 +1,10 @@
 # ADR 0017: campos del cronograma SGI-FOR-015
 
+Actualizacion 14/12/2026: ADR 0024 autoriza la primera carga del Excel y retira
+el responsable interno de la captura, conservando valores historicos. Las
+descripciones de `Sin asignar` y de no importar filas corresponden al estado
+anterior, no a la decision vigente.
+
 ## Decision
 
 Se adapta el cronograma a los ocho campos solicitados del formato

@@ -1,5 +1,21 @@
 # Próximos SGI: primera etapa
 
+## Presentacion operativa vigente (2026-12-14)
+
+Proximos y Programados muestran una sola fecha prevista: el final de la
+ventana de cada ocurrencia. Programar sugiere esa misma fecha. Se conservan
+internamente inicio, fin y clave independiente; ejecutar una ocurrencia no
+cumple la siguiente. No se modifican reglas de recurrencia ni datos existentes.
+
+La regla quincenal importada con referencia 14/12/2026 comienza actualmente
+con la ventana 16-31/12/2026. Este ajuste visual no crea una inspeccion para
+el 15/12/2026; incorporarla requiere una decision funcional independiente.
+
+Validacion: SgiPlanningTest, 23 pruebas y 246 assertions satisfactorias en
+Docker aislado, incluyendo cumplimiento independiente de dos inspecciones
+mensuales y fecha limite de febrero. El texto historico siguiente describe
+etapas anteriores; consultar ADR 0019 para la programacion operativa vigente.
+
 Actualización vigente: ADR 0018 sustituye el requisito de confirmación de propuesta
 para aparecer aquí. Los planes activos con inicio se proyectan sin escrituras;
 las ocurrencias registradas prevalecen por su clave y saldo. La descripción

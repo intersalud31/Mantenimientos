@@ -99,7 +99,7 @@ final class PlanningService
         $v = Validator::make($input, [
             'id'=>['nullable','integer','min:1'], 'version'=>['required','integer','min:0'],
             'element_id'=>['required','integer','min:1'], 'intervention'=>['required','string','max:120'],
-            'responsible'=>['required','string','max:160'], 'quantity'=>['required','integer','min:1','max:1000000'],
+            'responsible'=>['nullable','string','max:160'], 'quantity'=>['required','integer','min:1','max:1000000'],
             'responsible_process'=>['nullable','string','max:160'], 'provider_personnel'=>['nullable','string','max:200'],
             'anchor'=>['required','date_format:Y-m-d'], 'until'=>['nullable','date_format:Y-m-d','after_or_equal:anchor'],
             'rule'=>['required','array'], 'document_policy'=>['required','in:optional,per_execution,closure'],
@@ -119,7 +119,8 @@ final class PlanningService
             if (!$element || !$element->active || (int)$v['quantity'] > (int)$element->quantity) {
                 throw new DomainException('Elemento activo y alcance disponible requeridos.');
             }
-            $values=['element_id'=>(int)$v['element_id'],'intervention'=>$v['intervention'],'responsible'=>$v['responsible'],
+            $values=['element_id'=>(int)$v['element_id'],'intervention'=>$v['intervention'],
+                'responsible'=>array_key_exists('responsible',$v) ? ($v['responsible'] ?? '') : ($old?->responsible ?? ''),
                 'responsible_process'=>array_key_exists('responsible_process',$v) ? $v['responsible_process'] : $old?->responsible_process,
                 'provider_personnel'=>array_key_exists('provider_personnel',$v) ? $v['provider_personnel'] : $old?->provider_personnel,
                 'quantity'=>(int)$v['quantity'],'anchor'=>$v['anchor'],'until'=>$v['until'] ?? null,

@@ -3,24 +3,37 @@
 @section('content')
 <header class="topline"><h1>Cronograma de Mantenimiento-Inspección SGI</h1></header>
 <section class="card users-module-shell users-module-shell--head">
-<div class="users-toolbar users-toolbar--integrated"><div><p class="section-kicker">Gestión</p><h2 class="panel-section-title">Buscar equipos y activos</h2></div><div class="users-toolbar-actions">@can('sgi.plan')<button class="btn btn-primary" type="button" data-user-create-open>+ Añadir equipo/activo</button>@endcan</div></div>
+<div class="users-toolbar users-toolbar--integrated"><div><h2 class="panel-section-title">Buscar equipos y activos</h2></div><div class="users-toolbar-actions">@can('sgi.plan')<button class="btn btn-primary" type="button" data-user-create-open>+ Añadir equipo/activo</button>@endcan</div></div>
 <x-panel.live-search :action="route('sgi.index')" name="q" label="Buscar equipos y activos" placeholder="Equipo, código, área o ubicación" :value="request('q','')" target="#elements" />
 </section>
-@can('sgi.plan')
-@php($r = $editRule)
+@php
+    $r = $editRule;
+@endphp
 <section class="card" id="elements"><h2>Equipos y activos</h2>
     <div class="sgi-scroll" role="region" aria-label="Equipos y activos del cronograma" tabindex="0"><table class="sgi-schedule"><thead><tr><th>Equipo/ Activo</th><th>Área / Proceso</th><th>Ubicación / Modalidad</th><th>Cantidad</th><th>Mantenimiento / Inspección</th><th>Proceso responsable</th><th>Proveedor / Personal</th><th>Frecuencia</th><th>Acción</th></tr></thead><tbody>
     @forelse($scheduleRows as $row)
-        @php($element=$row['element']) @php($plan=$row['plan'])
+        @php
+            $element = $row['element'];
+            $plan = $row['plan'];
+        @endphp
         <tr><td>{{ $element->name }}@if($element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
             <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td>
             <td>{{ $plan?->quantity ?? $element->quantity }}@if($plan && $plan->quantity!=$element->quantity)<br><span class="mini">Inventario: {{ $element->quantity }}</span>@endif</td>
             <td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan?->intervention] ?? $plan?->intervention ?? 'Sin plan' }}</td><td>{{ $plan?->responsible_process ?? 'Sin registrar' }}</td>
             <td>{{ $plan?->provider_personnel ?? 'Sin registrar' }}</td><td>{{ $row['frequency'] }}@if($plan && !$plan->active)<br><span>Plan inactivo</span>@endif</td>
-            <td><a class="btn btn-ghost" href="{{ route('sgi.index',$plan ? ['plan_edit'=>$plan->id] : ['element_edit'=>$element->id]) }}#element-form">Editar</a></td></tr>
+            <td>
+                @php
+                    $elementActions = [['label'=>'Ver detalle','href'=>route('sgi.elements.observations',$element->id)]];
+                    if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                        $elementActions[] = ['label'=>'Editar','href'=>route('sgi.index',$plan ? ['plan_edit'=>$plan->id] : ['element_edit'=>$element->id]).'#element-form'];
+                    }
+                @endphp
+                <x-panel.action-menu menu-id="sgi-element-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones del equipo o activo" :actions="$elementActions" />
+            </td></tr>
     @empty<tr><td colspan="9">No hay equipos o activos registrados.</td></tr>@endforelse
     </tbody></table></div>
 </section>
+@can('sgi.plan')
 <div class="user-modal-shell" data-user-create-modal @if($elementEdit || old('mode')) aria-hidden="false" @else hidden aria-hidden="true" @endif>
 <div class="user-modal-backdrop" data-user-create-close></div><div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="sgi-asset-title" tabindex="-1"><div class="user-modal-header"><h2 id="sgi-asset-title">{{ $elementEdit ? 'Editar equipo/activo' : 'Añadir equipo/activo' }}</h2><button class="btn btn-ghost" type="button" data-user-create-close>Cerrar</button></div>
     <form method="post" action="{{ route('sgi.schedule.save') }}" data-sgi-form>@csrf
