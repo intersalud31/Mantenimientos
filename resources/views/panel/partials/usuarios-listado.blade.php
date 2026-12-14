@@ -91,6 +91,11 @@
                             $accionesFila = [
                                 [
                                     'type' => 'link',
+                                    'label' => 'Historial / Reasignar equipo',
+                                    'href' => route('panel.equipo.asignaciones',$fila['id']),
+                                ],
+                                [
+                                    'type' => 'link',
                                     'label' => 'Editar usuario',
                                     'href' => route('panel.usuarios', array_filter([
                                         'q_usuarios' => $busquedaActual,

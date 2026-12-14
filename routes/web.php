@@ -27,6 +27,8 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/reportes/pendientes', [PanelController::class, 'reportesPendientes'])->name('panel.reportes.pendientes');
     Route::get('/panel/reportes/base-fase', [PanelController::class, 'reportesBaseFase'])->name('panel.reportes.base-fase');
     Route::get('/panel/usuarios', [PanelController::class, 'usuarios'])->name('panel.usuarios');
+    Route::get('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'index'])->whereNumber('id')->name('panel.equipo.asignaciones');
+    Route::post('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'store'])->whereNumber('id')->name('panel.equipo.reasignar');
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
     Route::get('/panel/configuracion/tecnicos', [PanelController::class, 'configuracion'])->name('panel.configuracion.tecnicos');
     Route::get('/panel/configuracion/estados', [PanelController::class, 'configuracion'])->name('panel.configuracion.estados');

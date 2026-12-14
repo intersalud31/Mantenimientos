@@ -296,8 +296,8 @@
 
                         <div class="user-modal-grid">
                             <label>
-                                <span>Nombre</span>
-                                <input id="editar_nombre" name="nombre" value="{{ old('nombre', $usuarioEdicion['nombre']) }}" @error('nombre') aria-invalid="true" @enderror required>
+                                <span>Responsable actual</span>
+                                <input id="editar_nombre" name="nombre" value="{{ $usuarioEdicion['nombre'] }}" readonly required>
                                 @error('nombre')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
                             <label>

@@ -178,10 +178,14 @@ class UsuarioRepository
         return DB::transaction(function () use ($usuarioId, $nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $actualizarFechaBase, $priorizarFechaBase): bool {
             $usuarioExiste = DB::table('usuarios')
                 ->where('id', $usuarioId)
-                ->exists();
+                ->lockForUpdate()->first();
 
             if (!$usuarioExiste) {
                 return false;
+            }
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('ti_equipo_asignaciones') && $usuarioExiste->nombre!==$nombre) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['nombre'=>'Para cambiar el responsable use Historial / Reasignar equipo y registre la fecha de entrega.']);
             }
 
             $valores = [
@@ -217,6 +221,9 @@ class UsuarioRepository
 
     public function eliminarUsuarioSeguro(int $usuarioId): array
     {
+        if (\Illuminate\Support\Facades\Schema::hasTable('ti_equipo_asignaciones') && DB::table('ti_equipo_asignaciones')->where('equipo_id',$usuarioId)->exists()) {
+            return ['ok'=>false,'mensaje'=>'El equipo conserva un historial de asignaciones. Usa Desactivar.'];
+        }
         $totalMantenimientos = (int) DB::table('mantenimientos')
             ->where('usuario_id', $usuarioId)
             ->count();
