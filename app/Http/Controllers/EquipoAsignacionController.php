@@ -19,6 +19,7 @@ final class EquipoAsignacionController extends Controller
     {
         try { $service->reassign($guard,$id,$request->all()); }
         catch (DomainException $error) { throw ValidationException::withMessages(['asignacion'=>$error->getMessage()]); }
-        return redirect()->route('panel.equipo.asignaciones',$id)->with('panel_message','Equipo reasignado. Se conservó el responsable anterior en el historial.');
+        return redirect()->route('panel.equipo.asignaciones',$id)->with('panel_message',
+            $request->input('accion')==='devolver' ? 'Equipo devuelto y disponible. Se conservó su historial.' : 'Equipo reasignado. Se conservó el responsable anterior en el historial.');
     }
 }
