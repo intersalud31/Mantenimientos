@@ -221,6 +221,9 @@ class UsuarioRepository
 
     public function eliminarUsuarioSeguro(int $usuarioId): array
     {
+        if (\Illuminate\Support\Facades\Schema::hasTable('ti_equipo_observaciones') && DB::table('ti_equipo_observaciones')->where('equipo_id', $usuarioId)->exists()) {
+            return ['ok'=>false,'mensaje'=>'El equipo conserva observaciones históricas. Usa Desactivar.'];
+        }
         if (\Illuminate\Support\Facades\Schema::hasTable('ti_equipo_asignaciones') && DB::table('ti_equipo_asignaciones')->where('equipo_id',$usuarioId)->exists()) {
             return ['ok'=>false,'mensaje'=>'El equipo conserva un historial de asignaciones. Usa Desactivar.'];
         }

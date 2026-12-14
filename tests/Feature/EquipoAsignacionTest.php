@@ -69,6 +69,31 @@ final class EquipoAsignacionTest extends TestCase
         $this->post(route('panel.equipo.reasignar',$id ?? $this->equipment),$data)->assertRedirect()->assertSessionHasNoErrors();
     }
 
+    public function test_assignment_actions_are_collapsed_and_keep_independent_forms(): void
+    {
+        $page=$this->get(route('panel.equipo.asignaciones',$this->equipment));
+        $page->assertOk()->assertSee('equipment-page')->assertSee('Quién ha tenido este equipo')
+            ->assertSee('id="equipment-assignment" >',false)
+            ->assertSee('id="equipment-return" >',false)
+            ->assertSee('data-assignment-form',false)
+            ->assertSee('name="confirmar_devolucion"',false);
+    }
+
+    public function test_validation_reopens_only_the_action_that_failed(): void
+    {
+        foreach (['asignar'=>'equipment-assignment','devolver'=>'equipment-return'] as $action=>$panel) {
+            $data=$this->input();
+            $data['accion']=$action;
+            $data['fecha_inicio']='invalid-date';
+            $this->from(route('panel.equipo.asignaciones',$this->equipment))
+                ->post(route('panel.equipo.reasignar',$this->equipment),$data)
+                ->assertSessionHasErrors('fecha_inicio');
+            $this->get(route('panel.equipo.asignaciones',$this->equipment))
+                ->assertOk()->assertSee('id="'.$panel.'"  open ',false)
+                ->assertSee('id="'.($action==='asignar' ? 'equipment-return' : 'equipment-assignment').'" >',false);
+        }
+    }
+
     public function test_create_person_assign_and_keep_equipment_and_maintenance_identity(): void
     {
         $before=(array)DB::table('usuarios')->where('id',$this->equipment)->first();

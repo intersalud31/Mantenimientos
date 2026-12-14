@@ -3,21 +3,55 @@
 @include('panel.partials.dashboard-modern-styles')
 @include('panel.partials.hechos-saas-overrides')
 @include('panel.partials.usuarios-saas-overrides')
-<style>.equipment-return-confirm { display:flex; align-items:center; gap:10px; margin:16px 0; } .equipment-return-confirm input[type="checkbox"] { width:18px; height:18px; min-height:18px; flex:0 0 18px; margin:0; }</style>
+<style>
+body.dashboard-modern .wrap.equipment-page { display:flex; flex-direction:column; gap:20px; }
+.equipment-page .module-header, .equipment-page .notice, .equipment-page .panel-card { margin:0; }
+.equipment-page .panel-card { padding:24px; min-width:0; }
+.equipment-page .panel-card-header { margin-bottom:18px; }
+.equipment-page .panel-table-shell { overflow-x:auto; }
+.equipment-page .panel-table td { vertical-align:top; }
+.equipment-page .panel-table small { display:inline-block; margin-top:4px; overflow-wrap:anywhere; }
+.equipment-page .panel-table th:not(:first-child) { white-space:nowrap; }
+.equipment-action > summary { display:flex; align-items:center; justify-content:space-between; gap:16px; cursor:pointer; list-style:none; }
+.equipment-action > summary::-webkit-details-marker { display:none; }
+.equipment-action > summary::after { content:'+'; font-size:24px; color:#2563eb; flex-shrink:0; }
+.equipment-action[open] > summary::after { content:'−'; }
+.equipment-action > summary:focus-visible { outline:2px solid #2563eb; outline-offset:6px; border-radius:6px; }
+.equipment-action .panel-section-subtitle { margin:6px 0 0; }
+.equipment-action-body { border-top:1px solid #dce5f2; margin-top:20px; padding-top:20px; }
+body.dashboard-modern .equipment-page .user-modal-grid { gap:18px; }
+body.dashboard-modern .equipment-page .field[hidden] { display:none; }
+.equipment-page .field-actions { display:flex; justify-content:flex-end; margin-top:20px; }
+.equipment-delivery-summary { background:#f7f9fc; border:1px solid #dce5f2; border-radius:12px; padding:14px 16px; margin-top:18px; color:#42546d; }
+.equipment-delivery-summary p { margin:6px 0 0; line-height:1.6; }
+.equipment-page [data-recipient-equipment]:empty { display:none; }
+.equipment-page .equipment-return-confirm { display:flex; align-items:flex-start; gap:10px; margin:18px 0 0; font-weight:400; }
+.equipment-page .equipment-return-confirm input[type="checkbox"] { width:18px; height:18px; min-height:18px; flex:0 0 18px; margin:2px 0 0; }
+.equipment-return-fields { max-width:420px; }
+@media(max-width:640px) {
+ .equipment-page .panel-card { padding:18px; }
+ body.dashboard-modern .equipment-page .user-modal-grid { grid-template-columns:minmax(0,1fr); }
+ .equipment-page .field-actions .btn { width:100%; }
+ .equipment-page .panel-table { min-width:600px; }
+}
+</style>
 </head><body class="dashboard-modern">
 @include('panel.partials.topbar-saas',['activeRoute'=>'panel.usuarios','pageTitle'=>'Historial de asignaciones','showModuleContext'=>false])
-<main class="wrap">
-<section class="module-header"><div class="module-header-copy"><p class="module-header-kicker">Tecnología</p><h1 class="module-header-title">Historial de asignaciones</h1><p class="module-header-subtitle">Activo {{ $equipment->codigo_activo }} · Serial {{ $equipment->serial_equipo }}</p></div><a class="btn btn-ghost" href="{{ route('panel.usuarios',['q_usuarios'=>$equipment->codigo_activo]) }}">Volver al equipo</a></section>
+<main class="wrap equipment-page">
+<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Historial de asignaciones</h1><p class="module-header-subtitle">Activo {{ $equipment->codigo_activo }} · Serial {{ $equipment->serial_equipo }}</p></div><a class="btn btn-ghost" href="{{ route('panel.usuarios',request()->only('page','area_id','q_usuarios','estado_usuario') ?: ['q_usuarios'=>$equipment->codigo_activo]) }}">Volver al equipo</a></section>
 @if(session('panel_message'))<div class="notice" role="status">{{ session('panel_message') }}</div>@endif
 @if($errors->any())<div class="notice error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+@include('panel.partials.equipo-navigation')
 <section class="card panel-card"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Quién ha tenido este equipo</h2><p class="muted panel-section-subtitle">El fin de una asignación corresponde a la fecha de entrega al siguiente responsable. Las fechas anteriores desconocidas no se calculan automáticamente.</p></div></div>
 <div class="panel-table-shell"><table class="panel-table"><thead><tr><th>Responsable</th><th>Desde</th><th>Hasta / entrega</th><th>Asignación</th></tr></thead><tbody>
 @foreach($periods as $period)<tr><td>{{ $period['name'] }}@if($period['email'] ?? null)<br><small class="muted">{{ $period['email'] }}</small>@endif</td><td>{{ $period['from'] ? \Carbon\Carbon::parse($period['from'])->format('d/m/Y') : 'Fecha de inicio no registrada' }}</td><td>{{ $period['until'] ? \Carbon\Carbon::parse($period['until'])->format('d/m/Y') : 'Actual' }}</td><td>{{ ($period['returned'] ?? false) ? 'Disponible' : ($period['until'] ? 'Anterior' : 'Vigente') }}</td></tr>@endforeach
 </tbody></table></div></section>
 @if($ready)
-<section class="card panel-card"><h2 class="panel-section-title">{{ $available ? 'Asignar equipo disponible' : 'Reasignar equipo' }}</h2>
-<p class="muted">Responsable actual: {{ $available ? 'Sin responsable' : $equipment->nombre }}. El código, serial, origen y mantenimientos se conservan.</p>
-<form method="post" action="{{ route('panel.equipo.reasignar',$equipment->id) }}" data-assignment-form>@csrf
+<details class="card panel-card equipment-action" id="equipment-assignment" @if($errors->any() && old('accion') !== 'devolver') open @endif>
+<summary><div><h2 class="panel-section-title">{{ $available ? 'Asignar equipo disponible' : 'Reasignar equipo' }}</h2>
+<p class="muted panel-section-subtitle">Selecciona quién recibirá el equipo, el área y la fecha de entrega.</p></div></summary>
+<div class="equipment-action-body">
+<form method="post" action="{{ route('panel.equipo.reasignar',['id'=>$equipment->id] + request()->only('page','area_id','q_usuarios','estado_usuario')) }}" data-assignment-form>@csrf
 @include('panel.partials.asignacion-precondiciones')
 <input type="hidden" name="accion" value="asignar">
 <input type="hidden" name="expected_recipient" value="" data-recipient-name>
@@ -30,16 +64,19 @@
 <div class="field"><label for="assignment-date">Fecha de entrega</label><input id="assignment-date" name="fecha_inicio" type="date" required min="{{ $periods[0]['from'] ?? '' }}" max="{{ now('America/Bogota')->format('Y-m-d') }}" value="{{ old('fecha_inicio',now('America/Bogota')->format('Y-m-d')) }}"></div>
 </div>
 <p class="muted" data-recipient-equipment role="status" aria-live="polite"></p>
-<div class="notice" aria-live="polite"><strong>Resumen de entrega</strong><p>Equipo {{ $equipment->codigo_activo }} · {{ $equipment->serial_equipo }}. Responsable anterior: {{ $available ? 'Sin responsable' : $equipment->nombre }}.</p><p data-assignment-summary>Seleccione el destinatario, el área y la fecha antes de guardar.</p></div>
+<div class="equipment-delivery-summary" aria-live="polite"><strong>Resumen de entrega</strong><p data-assignment-summary>Seleccione el destinatario, el área y la fecha antes de guardar.</p></div>
+<p class="muted">Se conservan el código, serial, origen y mantenimientos del equipo.</p>
 <div class="field-actions"><button class="btn btn-primary" type="submit" @disabled(!$equipment->estado_usuario)>{{ $available ? 'Asignar equipo' : 'Reasignar equipo' }}</button></div>
 @if(!$equipment->estado_usuario)<p class="muted">Active el equipo en Usuarios antes de asignarlo.</p>@endif
-</form></section>
+</form></div></details>
 @unless($available)
-<section class="card panel-card"><h2 class="panel-section-title">Devolver equipo</h2><p class="muted">Cierra la asignación de {{ $equipment->nombre }} y deja el computador disponible, conservando su área e historial.</p>
-<form method="post" action="{{ route('panel.equipo.reasignar',$equipment->id) }}">@csrf
+<details class="card panel-card equipment-action" id="equipment-return" @if($errors->any() && old('accion') === 'devolver') open @endif>
+<summary><div><h2 class="panel-section-title">Devolver equipo</h2><p class="muted panel-section-subtitle">Dejar disponible sin asignar a otra persona.</p></div></summary>
+<div class="equipment-action-body"><p class="muted">Cierra la asignación de {{ $equipment->nombre }} y deja el computador disponible, conservando su área e historial.</p>
+<form method="post" action="{{ route('panel.equipo.reasignar',['id'=>$equipment->id] + request()->only('page','area_id','q_usuarios','estado_usuario')) }}">@csrf
 @include('panel.partials.asignacion-precondiciones',['returnForm'=>true])
-<input type="hidden" name="accion" value="devolver"><div class="field"><label for="return-date">Fecha de devolución</label><input id="return-date" name="fecha_inicio" type="date" required min="{{ $periods[0]['from'] ?? '' }}" max="{{ now('America/Bogota')->format('Y-m-d') }}" value="{{ now('America/Bogota')->format('Y-m-d') }}"></div>
-<label class="equipment-return-confirm"><input type="checkbox" name="confirmar_devolucion" value="1" required> Confirmo la devolución del equipo {{ $equipment->codigo_activo }}.</label><div class="field-actions"><button type="submit" class="btn btn-ghost" @disabled(!$equipment->estado_usuario)>Devolver equipo</button></div></form></section>
+<input type="hidden" name="accion" value="devolver"><div class="field equipment-return-fields"><label for="return-date">Fecha de devolución</label><input id="return-date" name="fecha_inicio" type="date" required min="{{ $periods[0]['from'] ?? '' }}" max="{{ now('America/Bogota')->format('Y-m-d') }}" value="{{ old('accion') === 'devolver' ? old('fecha_inicio',now('America/Bogota')->format('Y-m-d')) : now('America/Bogota')->format('Y-m-d') }}"></div>
+<label class="equipment-return-confirm"><input type="checkbox" name="confirmar_devolucion" value="1" required><span>Confirmo la devolución del equipo {{ $equipment->codigo_activo }}.</span></label><div class="field-actions"><button type="submit" class="btn btn-ghost" @disabled(!$equipment->estado_usuario)>Devolver equipo</button></div></form></div></details>
 @endunless
 @else
 <div class="notice" role="status">La gestión de personas y devoluciones está pendiente de activar mediante la migración autorizada.</div>
