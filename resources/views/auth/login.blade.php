@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ingreso | Mantenimientos TI</title>
+    @include('shared.typography')
     <style>
         :root {
             --auth-bg: #eef3f9;
@@ -31,7 +32,7 @@
         body {
             margin: 0;
             min-height: 100vh;
-            font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: var(--app-font-family);
             color: var(--auth-ink);
             background:
                 radial-gradient(circle at 18% 18%, rgba(37, 99, 235, .14), transparent 28%),

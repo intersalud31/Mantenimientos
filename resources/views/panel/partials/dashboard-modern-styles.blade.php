@@ -1,8 +1,16 @@
+@include('shared.typography')
 <style>
+    @view-transition { navigation: auto; }
+    body.dashboard-modern .app-sidebar { view-transition-name: app-sidebar; }
+    body.dashboard-modern .app-topbar { view-transition-name: app-topbar; }
+    @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.01ms; }
+    }
     html {
         margin: 0;
         padding: 0;
         min-height: 100%;
+        background: #f5f7fb;
     }
 
     body.dashboard-modern {

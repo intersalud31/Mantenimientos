@@ -1,0 +1,36 @@
+/* SF is supplied by Apple platforms; Inter 4.1 is the self-hosted fallback. */
+@font-face {
+    font-family: "InterVariable";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("/fonts/inter/InterVariable.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "InterVariable";
+    font-style: italic;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("/fonts/inter/InterVariable-Italic.woff2") format("woff2");
+}
+
+:root {
+    --app-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "InterVariable", "Segoe UI", sans-serif;
+    --panel-font-base: var(--app-font-family);
+    font-family: var(--app-font-family);
+    font-optical-sizing: auto;
+}
+
+body,
+button,
+input,
+optgroup,
+select,
+textarea,
+code,
+kbd,
+samp,
+pre {
+    font-family: var(--app-font-family);
+}
