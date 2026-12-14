@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Sgi;
 
 use App\Http\Controllers\Controller;
 use App\Services\Sgi\PlanningService;
+use App\Services\Sgi\PlanningOptions;
+use App\Services\Sgi\ActivityGenerator;
 use DomainException;
 use InvalidArgumentException;
 use OverflowException;
@@ -20,10 +22,26 @@ final class PlanningController extends Controller
         $v=$request->validate(['year'=>['nullable','integer','between:1900,2199'],'month'=>['nullable','integer','between:1,12'],
             'plan'=>['nullable','integer','min:1'],'element_edit'=>['nullable','integer','min:1'],'plan_edit'=>['nullable','integer','min:1']]);
         $year=(int)($v['year'] ?? date('Y')); $data=$this->planning->catalog($this->guard);
+        $query=$request->validate(['q'=>['nullable','string','max:200']])['q'] ?? '';
+        if (trim($query)!=='') {
+            $needle=mb_strtolower(trim($query),'UTF-8');
+            $data['scheduleRows']=array_values(array_filter($data['scheduleRows'],static function ($row) use ($needle) {
+                $element=$row['element'];
+                return str_contains(mb_strtolower(implode(' ',[$element->name,$element->code,$element->area_process,$element->location]),'UTF-8'),$needle);
+            }));
+        }
+        $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
+        $elementEdit=$data['elements']->firstWhere('id',$planEdit?->element_id ?? $v['element_edit'] ?? 0);
+        if (!$planEdit && $elementEdit) {
+            $matching=$data['plans']->where('element_id',$elementEdit->id);
+            if ($matching->count()===1) $planEdit=$matching->first();
+        }
+        $editRule=$planEdit ? json_decode($planEdit->rule,true,512,JSON_THROW_ON_ERROR) : [];
         return view('sgi.planning',$data+['year'=>$year,
             'activities'=>$this->planning->activities($this->guard,$year,isset($v['month'])?(int)$v['month']:null,isset($v['plan'])?(int)$v['plan']:null),
-            'elementEdit'=>$data['elements']->firstWhere('id',$v['element_edit'] ?? 0),
-            'planEdit'=>$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0)]);
+            'elementEdit'=>$elementEdit,
+            'planEdit'=>$planEdit,'editRule'=>$editRule,
+            'editFrequency'=>$planEdit ? PlanningOptions::frequency($editRule) : 'monthly']);
     }
 
     public function element(Request $request)
@@ -34,27 +52,103 @@ final class PlanningController extends Controller
         });
     }
 
+    public function upcoming(Request $request)
+    {
+        $v=$request->validate(['q'=>['nullable','string','max:200'],'page'=>['nullable','integer','min:1']]);
+        $today=now('America/Bogota')->format('Y-m-d');
+        $rows=$this->planning->upcoming($this->guard,$today,$v['q'] ?? '');
+        $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
+            (int)($v['page'] ?? 1),['path'=>route('sgi.upcoming'),'query'=>$request->query()]);
+        return view('sgi.upcoming',['rows'=>$page,'today'=>$today,'until'=>\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d'),
+            'festivosCalendario'=>app(\App\Services\Legacy\PeriodicidadMantenimientoService::class)->festivosEntre((int)substr($today,0,4)-10,(int)substr($today,0,4)+10)]);
+    }
+
+    public function program(Request $request)
+    {
+        $v=$request->validate(['occurrence_token'=>['required','string','max:4000'],'fecha_programada'=>['required','date_format:Y-m-d']]);
+        try { $token=\Illuminate\Support\Facades\Crypt::decryptString($v['occurrence_token']);$data=json_decode($token,true,512,JSON_THROW_ON_ERROR); }
+        catch (\Throwable $e) { throw ValidationException::withMessages(['occurrence_token'=>'La actividad no es válida. Actualice el listado.']); }
+        return $this->write(function () use ($data,$v) {
+            $this->planning->program($this->guard,$data['key'],(int)$data['version'],$v['fecha_programada']);
+            return redirect()->route('sgi.upcoming')->with('success','Actividad programada.');
+        });
+    }
+
+    public function programmed(Request $request)
+    {
+        $v=$request->validate(['q'=>['nullable','string','max:200'],'page'=>['nullable','integer','min:1']]);
+        $rows=$this->planning->programmed($this->guard,$v['q'] ?? '');
+        $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
+            (int)($v['page'] ?? 1),['path'=>route('sgi.programmed'),'query'=>$request->query()]);
+        return view('sgi.programmed',['rows'=>$page]);
+    }
+
     public function plan(Request $request)
     {
         return $this->write(function () use ($request) {
+            $input=$this->planInput($request);
+            $this->planning->savePlan($this->guard,$input);
+            return redirect()->route('sgi.index')->with('success','Plan guardado. No se generaron actividades automáticamente.');
+        });
+    }
+
+    public function schedule(Request $request)
+    {
+        return $this->write(function () use ($request) {
+            if ($request->input('scope')==='element') {
+                $this->planning->saveElement($this->guard,$request->all());
+                return redirect()->route('sgi.index')->with('success','Activo guardado; sus planes se conservan.');
+            }
+            $this->planning->saveScheduleRow($this->guard,$this->planInput($request));
+            return redirect()->route('sgi.index')->with('success','Fila guardada: activo y plan de intervención.');
+        });
+    }
+
+    public function execute(Request $request)
+    {
+        return $this->write(function () use ($request) {
+            $this->planning->executeSchedule($this->guard,$request->all(),$request->file('constancia_pdf'));
+            return redirect()->route('sgi.programmed')->with('success','Actividad marcada como hecha.');
+        });
+    }
+
+    public function executed(Request $request)
+    {
+        $v=$request->validate(['q'=>['nullable','string','max:200'],'page'=>['nullable','integer','min:1']]);
+        $rows=$this->planning->executed($this->guard,$v['q'] ?? '');
+        $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
+            (int)($v['page'] ?? 1),['path'=>route('sgi.executed'),'query'=>$request->query()]);
+        return view('sgi.executed',['rows'=>$page]);
+    }
+
+    public function evidence(int $id)
+    {
+        $path=$this->planning->executionEvidence($this->guard,$id);
+        abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($path),404);
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($path,'constancia.pdf',['Content-Type'=>'application/pdf','X-Content-Type-Options'=>'nosniff']);
+    }
+
+    private function planInput(Request $request): array
+    {
             $input=$request->all();
+            if ($request->input('frequency')==='preserve') {
+                $catalog=$this->planning->catalog($this->guard);
+                $existing=$catalog['plans']->firstWhere('id',(int)($input['plan_id'] ?? $input['id'] ?? 0));
+                if (!$existing) throw ValidationException::withMessages(['frequency'=>'No se encontró el plan existente.']);
+                $input['rule']=json_decode($existing->rule,true,512,JSON_THROW_ON_ERROR);
+            }
             if (!is_array($input['rule'] ?? null)) {
-                $v=$request->validate(['frequency'=>['required','in:monthly,quarterly,semiannual,annual,twice_monthly,interval,calendar,dates'],
+                $v=$request->validate(['frequency'=>['required',\Illuminate\Validation\Rule::in(array_keys(PlanningOptions::FREQUENCIES))],
                     'every'=>['nullable','integer','min:1','max:1200'],'unit'=>['nullable','in:days,weeks,months,years'],
                     'months'=>['nullable','string','max:40'],'slots'=>['nullable','string','max:200'],'dates'=>['nullable','string','max:32000']]);
-                $input['rule']=match ($v['frequency']) {
-                    'monthly'=>['unit'=>'months','every'=>1],'quarterly'=>['unit'=>'months','every'=>3],
-                    'semiannual'=>['unit'=>'months','every'=>6],'annual'=>['unit'=>'years','every'=>1],
-                    'twice_monthly'=>['mode'=>'calendar','months'=>range(1,12),'slots'=>[[1,15],[16,31]]],
+                $input['rule']=PlanningOptions::PRESETS[$v['frequency']] ?? match ($v['frequency']) {
                     'interval'=>['unit'=>$v['unit'] ?? null,'every'=>$v['every'] ?? null],
                     'dates'=>['mode'=>'dates','dates'=>preg_split('/[\s,]+/',trim($v['dates'] ?? ''),-1,PREG_SPLIT_NO_EMPTY)],
                     'calendar'=>['mode'=>'calendar','months'=>explode(',',str_replace(' ','',$v['months'] ?? '')),
                         'slots'=>array_map(fn ($s)=>explode('-',trim($s)),explode(',',$v['slots'] ?? ''))],
                 };
             }
-            $this->planning->savePlan($this->guard,$input);
-            return redirect()->route('sgi.index')->with('success','Plan guardado. No se generaron actividades automáticamente.');
-        });
+            return $input;
     }
 
     public function propose(Request $request)

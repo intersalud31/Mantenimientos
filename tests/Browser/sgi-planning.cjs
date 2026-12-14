@@ -61,28 +61,26 @@ async function main() {
             await waitFor(()=>evaluate(`location.pathname==='/panel/reportes' && !!document.querySelector('main')`),'TI landing');
             const ti = await send('Page.captureScreenshot',{format:'png'});
             fs.writeFileSync(path.join(directory,'ti.png'),Buffer.from(ti.data,'base64'));
-            assert(await evaluate(`!!document.querySelector('.app-module-switch') && document.querySelector('.app-module-link--active strong').textContent==='Módulo TI'`),'TI module switch');
+            assert(await evaluate(`document.querySelector('#app-module-panel-ti').hidden===false`),'TI module expanded');
             await send('Page.navigate',{url:origin+'/sgi'});
         }
         await waitFor(()=>evaluate(`!!document.querySelector('#sgi-content')`),'SGI-only login landing');
-        assert(await evaluate(`document.querySelector('.app-module-link--active strong').textContent==='Módulo SGI'`),'SGI module switch');
-        assert(await evaluate(`!!document.querySelector('.app-sidebar-nav a[href$="#plans"]')`),'SGI planning navigation');
+        assert(await evaluate(`document.querySelector('#app-module-panel-sgi').hidden===false`),'SGI module expanded');
+        assert(await evaluate(`!!document.querySelector('.app-sidebar-nav a[href$="/sgi/proximos"]')`),'SGI operation navigation');
         const beforeMutations=navigations;
         if (!reviewDemo) {
-        await fill('form[action$="/elements"]',{name:'Botiquines sintéticos',mode:'quantity',quantity:'2',reason:'Smoke test'});
-        await waitFor(()=>evaluate(`document.body.innerText.includes('Elemento guardado.')`),'save element');
-        const elementId=await evaluate(`Array.from(document.querySelector('select[name="element_id"]').options).at(-1).value`);
-        await fill('form[action$="/plans"]',{element_id:elementId,intervention:'Inspección sintética',responsible:'Persona sintética',quantity:'2',anchor:'2026-01-01',frequency:'twice_monthly',reason:'Smoke test'});
-        await waitFor(()=>evaluate(`document.body.innerText.includes('Plan guardado.')`),'save plan');
-        await fill('form[action$="/proposals"]',{year:'2026'});
-        await waitFor(()=>evaluate(`document.body.innerText.includes('24 ocurrencias')`),'review proposal');
-        await fill('form[action$="/confirm"]',{reason:'Confirmación sintética revisada'});
-        await waitFor(()=>evaluate(`document.body.innerText.includes('Se confirmaron 24 actividades.')`),'confirm proposal');
+        await evaluate(`document.querySelector('[data-user-create-open]').click()`);
+        await fill('form[action$="/schedule"]',{name:'Botiquines sintéticos',area_process:'Seguridad sintética',location:'Sede de prueba',mode:'quantity',quantity:'2',
+            intervention:'Inspección',responsible_process:'Proceso de prueba',provider_personnel:'Proveedor sintético',responsible:'Persona sintética',anchor:'2026-01-01',frequency:'twice_monthly',reason:'Smoke test'});
+        await waitFor(()=>evaluate(`document.querySelector('.sgi-schedule tbody').innerText.includes('Proveedor sintético')`),'save complete row');
+        assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('.sgi-schedule th')).slice(0,8).map(e=>e.textContent)`),
+            ['Equipo/ Activo','Área / Proceso','Ubicación / Modalidad','Cantidad','Mantenimiento / Inspección','Proceso responsable','Proveedor / Personal','Frecuencia']);
+        assert(await evaluate(`document.querySelector('.sgi-schedule tbody').innerText.includes('Proveedor sintético')`),'Workbook metadata persisted');
         assert.equal(navigations,beforeMutations,'Mutations preserve the document instead of reloading it');
         assert(await evaluate(`document.body.innerText.includes('Botiquines sintéticos')`));
         } else {
-            assert(await evaluate(`document.body.innerText.includes('35 actividades') && document.body.innerText.includes('Botiquines DEMO')`));
-            assert(await evaluate(`!!Array.from(document.querySelectorAll('.app-module-copy strong')).find(a=>a.textContent==='Módulo TI')`));
+            assert(await evaluate(`document.body.innerText.includes('Botiquines DEMO')`));
+            assert(await evaluate(`!!document.querySelector('#app-module-panel-ti')`));
         }
         const desktop=await send('Page.captureScreenshot',{format:'png'});
         assert(await evaluate(`!!document.querySelector('[data-app-sidebar]') && !!document.querySelector('[data-app-sidebar-toggle]')`), 'Shared TI/SGI shell');
@@ -101,7 +99,7 @@ async function main() {
         await waitFor(()=>evaluate(`!document.body.classList.contains('app-sidebar-mobile-open')`),'mobile menu closes');
         assert.deepEqual(errors,[], 'No uncaught browser exceptions');
         console.log(JSON.stringify({result:'passed',mode:reviewDemo?'local-demo-read-only':'synthetic-preview',screenshots:directory,
-            checks:reviewDemo?['login','TI landing','SGI navigation','demo activities','mobile overflow','browser exceptions']:['login','element','plan','proposal','confirmation','mobile overflow','browser exceptions']}));
+            checks:reviewDemo?['login','TI landing','SGI navigation','demo activities','mobile overflow','browser exceptions']:['login','complete row','mobile overflow','browser exceptions']}));
         await send('Browser.close');
     } finally {if(socket) socket.close(); if(!browser.killed) browser.kill();}
 }

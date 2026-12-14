@@ -24,7 +24,7 @@ final class ActivityGenerator
      * Dates: dates=[YYYY-MM-DD,...]. Window periods retain their precision.
      * @return array<int,array{key:string,start:string,end:string,precision:string}>
      */
-    public function generate(string $plan, string $anchor, string $from, string $until, array $rule, ?string $end = null, int $limit = 10000): array
+    public function generate(string $plan, string $anchor, string $from, string $until, array $rule, ?string $end = null, int $limit = 10000, bool $afterAnchor = false): array
     {
         $origin = self::date($anchor);
         $first = self::date($from);
@@ -73,6 +73,7 @@ final class ActivityGenerator
                         }
                         $start = $cursor->setDate((int) $cursor->format('Y'), (int) $cursor->format('n'), min($a, $days));
                         $finish = $cursor->setDate((int) $cursor->format('Y'), (int) $cursor->format('n'), min($b, $days));
+                        if ($afterAnchor && $start <= $origin) continue;
                         $add($start, $finish, $a === $b ? 'date' : ($a === 1 && $b === 31 ? 'month' : 'period'));
                     }
                 }
@@ -84,7 +85,7 @@ final class ActivityGenerator
             if (!is_int($every) || $every < 1 || $every > 1200 || !in_array($unit, ['days', 'weeks', 'months', 'years'], true)) {
                 throw new InvalidArgumentException('Invalid interval.');
             }
-            for ($i = 0; ; $i++) {
+            for ($i = $afterAnchor ? 1 : 0; ; $i++) {
                 $offset = $i * $every;
                 if ($unit === 'months' || $unit === 'years') {
                     // Always derive from the original anchor, never from a clamped February date.

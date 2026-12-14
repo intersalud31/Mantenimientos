@@ -57,9 +57,16 @@ Route::post('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::clas
     ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.change');
 
 Route::middleware('auth')->prefix('sgi')->group(function () {
+    Route::get('/proximos', [\App\Http\Controllers\Sgi\PlanningController::class, 'upcoming'])->middleware('can:sgi.read')->name('sgi.upcoming');
+    Route::get('/programados', [\App\Http\Controllers\Sgi\PlanningController::class, 'programmed'])->middleware('can:sgi.read')->name('sgi.programmed');
+    Route::post('/ejecutar', [\App\Http\Controllers\Sgi\PlanningController::class, 'execute'])->middleware('can:sgi.execute')->name('sgi.execute');
+    Route::get('/ejecutados', [\App\Http\Controllers\Sgi\PlanningController::class, 'executed'])->middleware('can:sgi.read')->name('sgi.executed');
+    Route::get('/ejecutados/{id}/constancia', [\App\Http\Controllers\Sgi\PlanningController::class, 'evidence'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.evidence');
+    Route::post('/programar', [\App\Http\Controllers\Sgi\PlanningController::class, 'program'])->middleware('can:sgi.plan')->name('sgi.program');
     Route::get('/', [\App\Http\Controllers\Sgi\PlanningController::class, 'index'])->middleware('can:sgi.read')->name('sgi.index');
     Route::middleware('can:sgi.plan')->group(function () {
         Route::post('/elements', [\App\Http\Controllers\Sgi\PlanningController::class, 'element'])->name('sgi.elements.save');
+        Route::post('/schedule', [\App\Http\Controllers\Sgi\PlanningController::class, 'schedule'])->middleware('can:sgi.plan')->name('sgi.schedule.save');
         Route::post('/plans', [\App\Http\Controllers\Sgi\PlanningController::class, 'plan'])->name('sgi.plans.save');
         Route::post('/proposals', [\App\Http\Controllers\Sgi\PlanningController::class, 'propose'])->name('sgi.propose');
         Route::get('/proposals/{id}', [\App\Http\Controllers\Sgi\PlanningController::class, 'show'])->whereUuid('id')->name('sgi.proposal');

@@ -4,14 +4,22 @@
     <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Cronograma SGI')</title>
     @include('panel.partials.dashboard-modern-styles')
+    @include('panel.partials.hechos-saas-overrides')
+    @include('panel.partials.usuarios-saas-overrides')
     <style>
         body.sgi .sgi-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
         body.sgi .sgi-grid > .card {margin:0 !important}
         body.sgi label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
+        body.sgi .sgi-grid > label {align-content:start}
         body.sgi input:not([type=checkbox]),body.sgi select,body.sgi textarea {width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a}
         body.sgi .sgi-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
         body.sgi .sgi-scroll {overflow-x:auto;max-width:100%}
         body.sgi .sgi-scroll table {width:100%;min-width:620px}
+        body.sgi .sgi-scroll .sgi-schedule {min-width:1150px}
+        body.sgi .sgi-schedule th,body.sgi .sgi-schedule td {white-space:normal;overflow-wrap:anywhere;vertical-align:top}
+        body.sgi .sgi-schedule th {overflow-wrap:normal}
+        body.sgi .sgi-schedule th:last-child,body.sgi .sgi-schedule td:last-child {width:90px;min-width:90px;white-space:nowrap;overflow-wrap:normal}
+        body.sgi .sgi-schedule td:last-child .btn {white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:72px;padding:8px 12px;box-sizing:border-box;justify-content:center}
         body.sgi .sgi-message {padding:14px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;margin-bottom:16px}
         body.sgi .sgi-error {border-color:#fca5a5;background:#fef2f2}
         body.sgi details {margin-top:18px} body.sgi summary {cursor:pointer;font-weight:600;margin-bottom:12px}
@@ -21,10 +29,10 @@
 </head>
 <body class="dashboard-modern sgi">
 @include('panel.partials.topbar-saas', ['module'=>'sgi','brand'=>'Mantenimientos SGI',
-    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>'Cronograma SGI','showModuleContext'=>false])
+    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.upcoming') ? 'Próximos SGI' : (request()->routeIs('sgi.programmed') ? 'Programados SGI' : (request()->routeIs('sgi.executed') ? 'Ejecutados SGI' : 'Cronograma SGI')),'showModuleContext'=>false])
 <main class="wrap" id="sgi-content">
     <div role="status" aria-live="polite">
-        @if(session('success'))<p class="sgi-message">{{ session('success') }}</p>@endif
+        @if(!$__env->hasSection('hide-success') && session('success'))<p class="sgi-message">{{ session('success') }}</p>@endif
         @if($errors->any())<div class="sgi-message sgi-error" role="alert"><strong>No se guardó la operación.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
     </div>
     @yield('content')
@@ -37,17 +45,49 @@ document.addEventListener('submit', async function (event) {
     event.preventDefault();
     if (form.dataset.saving) return;
     form.dataset.saving = '1';
-    const data = new FormData(form), y = window.scrollY;
+    const data = new FormData(form, event.submitter), y = window.scrollY;
     const buttons = Array.from(form.querySelectorAll('button'));
     buttons.forEach(button => button.disabled = true);
     try {
         const response = await fetch(form.action, {method:'POST', body:data, credentials:'same-origin', headers:{'X-Requested-With':'XMLHttpRequest','Accept':'text/html'}});
         const text = await response.text();
+        if (!response.ok && response.headers.get('content-type')?.includes('application/json')) {
+            const payload=JSON.parse(text);
+            const message=document.createElement('p');message.className='sgi-message sgi-error';message.dataset.sgiErrors='1';message.setAttribute('role','alert');
+            message.textContent=Object.values(payload.errors ?? {}).flat().join(' ') || 'No fue posible guardar la operación.';
+            form.querySelector('[data-sgi-errors]')?.remove();form.prepend(message);return;
+        }
         const page = new DOMParser().parseFromString(text, 'text/html');
         const main = page.querySelector('#sgi-content');
-        if (!response.ok || !main) throw new Error('response');
-        document.querySelector('#sgi-content').replaceWith(main);
-        history.replaceState(null, '', response.url);
+        if (!main) throw new Error('response');
+        if (!response.ok) {
+            const errors=main.querySelector('[role="alert"]');
+            form.querySelector('[data-sgi-errors]')?.remove();
+            if (!errors) throw new Error('response');
+            errors.dataset.sgiErrors='1'; form.prepend(errors); return;
+        }
+        if (form.dataset.sgiRefresh) {
+            const refreshed=await fetch(window.location.href,{credentials:'same-origin'});
+            if (!refreshed.ok) throw new Error('response');
+            const updated=new DOMParser().parseFromString(await refreshed.text(),'text/html');
+            const target=form.dataset.sgiRefresh;
+            document.querySelector(target).replaceWith(updated.querySelector(target));
+            buttons.forEach(button=>button.disabled=false);
+            form.closest('[data-maintenance-modal]').querySelector('[data-maintenance-modal-close]').click();
+            document.dispatchEvent(new Event('panel:users-updated'));
+        } else if (form.closest('[data-user-create-modal]')) {
+            const url=new URL(window.location.href);
+            url.searchParams.delete('element_edit'); url.searchParams.delete('plan_edit');
+            const refreshed=await fetch(url,{credentials:'same-origin'});
+            if (!refreshed.ok) throw new Error('response');
+            const updated=new DOMParser().parseFromString(await refreshed.text(),'text/html');
+            document.querySelector('#elements').replaceWith(updated.querySelector('#elements'));
+            form.closest('[data-user-create-modal]').querySelector('[data-user-create-close]').click();
+            history.replaceState(null,'',url);
+        } else {
+            document.querySelector('#sgi-content').replaceWith(main);
+            history.replaceState(null, '', response.url);
+        }
         window.scrollTo(0,y);
     } catch (error) {
         const alert = document.createElement('p'); alert.className='sgi-message sgi-error'; alert.setAttribute('role','alert');

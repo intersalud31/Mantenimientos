@@ -18,6 +18,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var appSidebarToggle = document.querySelector('[data-app-sidebar-toggle]');
   var appSidebarClose = document.querySelector('[data-app-sidebar-close]');
   var appNavGroups = Array.from(document.querySelectorAll('[data-app-nav-group]'));
+  var appModuleGroups = Array.from(document.querySelectorAll('[data-app-module-group]'));
   if (appSidebar && appSidebarToggle) {
     var desktopQuery = window.matchMedia('(min-width: 981px)');
     var setMobileOpen = function setMobileOpen(open) {
@@ -54,6 +55,49 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       });
     });
+    var setModuleOpen = function setModuleOpen(group, open) {
+      var toggle = group.querySelector('[data-app-module-toggle]');
+      var panel = group.querySelector('[data-app-module-panel]');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggle.setAttribute('aria-label', (open ? 'Contraer' : 'Desplegar') + ' ' + toggle.dataset.moduleLabel);
+      toggle.querySelector('[data-app-module-action]').textContent = open ? 'Ocultar opciones' : 'Ver opciones';
+      panel.hidden = !open;
+    };
+    appModuleGroups.forEach(function (group) {
+      var toggle = group.querySelector('[data-app-module-toggle]');
+      var panel = group.querySelector('[data-app-module-panel]');
+      if (!toggle || !panel) return;
+      setModuleOpen(group, toggle.getAttribute('aria-expanded') === 'true');
+      toggle.addEventListener('click', function () {
+        if (desktopQuery.matches && document.body.classList.contains('app-sidebar-collapsed')) {
+          setDesktopCollapsed(false);
+        }
+        var open = toggle.getAttribute('aria-expanded') !== 'true';
+        appModuleGroups.forEach(function (other) {
+          return setModuleOpen(other, other === group && open);
+        });
+      });
+    });
+    var syncSgiAnchor = function syncSgiAnchor() {
+      var activeAnchor = window.location.hash.slice(1);
+      var overview = appSidebar.querySelector('[data-app-sgi-overview]');
+      var anchorLinks = Array.from(appSidebar.querySelectorAll('[data-app-sgi-anchor]'));
+      var selected = anchorLinks.find(function (link) {
+        return link.dataset.appSgiAnchor === activeAnchor;
+      });
+      anchorLinks.forEach(function (link) {
+        link.classList.toggle('app-nav-link--active', link === selected);
+        if (link === selected) link.setAttribute('aria-current', 'location');else link.removeAttribute('aria-current');
+      });
+      if (overview && overview.classList.contains('app-nav-link--active') !== !selected) {
+        overview.classList.toggle('app-nav-link--active', !selected);
+        if (selected) overview.removeAttribute('aria-current');else overview.setAttribute('aria-current', 'page');
+      }
+    };
+    if (appSidebar.querySelector('[data-app-sgi-overview]')) {
+      syncSgiAnchor();
+      window.addEventListener('hashchange', syncSgiAnchor);
+    }
     appNavGroups.forEach(function (group) {
       var toggle = group.querySelector('[data-app-nav-toggle]');
       var panel = group.querySelector('[data-app-nav-panel]');
@@ -64,6 +108,8 @@ document.addEventListener('DOMContentLoaded', function () {
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
         panel.hidden = !open;
         group.classList.toggle('app-nav-group--open', open);
+        var action = toggle.querySelector('[data-app-nav-action]');
+        if (action) action.textContent = open ? 'Ocultar' : 'Ver';
       };
       setOpen(toggle.getAttribute('aria-expanded') === 'true');
       toggle.addEventListener('click', function (event) {
@@ -78,7 +124,15 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') {
+        if (appSidebar.contains(document.activeElement)) {
+          var group = document.activeElement.closest('[data-app-nav-group]');
+          var nested = group && group.querySelector('[data-app-nav-toggle][aria-expanded="true"]');
+          if (nested) { nested.click(); nested.focus(); return; }
+          var moduleGroup = document.activeElement.closest('[data-app-module-group]');
+          if (moduleGroup) { setModuleOpen(moduleGroup, false); moduleGroup.querySelector('[data-app-module-toggle]').focus(); return; }
+        }
         closeMobileSidebar();
+        if (!desktopQuery.matches) appSidebarToggle.focus();
       }
     });
     var syncResponsiveSidebar = function syncResponsiveSidebar() {
@@ -1052,6 +1106,13 @@ document.addEventListener('DOMContentLoaded', function () {
       fileDropzoneInitialized = true;
     };
     var closeModal = function closeModal() {
+      if (document.body.classList.contains('sgi')) {
+        var sgiUrl = new URL(window.location.href);
+        sgiUrl.searchParams.delete('element_edit');
+        sgiUrl.searchParams.delete('plan_edit');
+        if (sgiUrl.hash === '#element-form') sgiUrl.hash = '';
+        window.history.replaceState({}, '', sgiUrl);
+      }
       if (closeUrl !== '') {
         var url = new URL(window.location.href);
         url.searchParams["delete"]('editar_usuario_id');

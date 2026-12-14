@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const appSidebarToggle = document.querySelector('[data-app-sidebar-toggle]');
     const appSidebarClose = document.querySelector('[data-app-sidebar-close]');
     const appNavGroups = Array.from(document.querySelectorAll('[data-app-nav-group]'));
+    const appModuleGroups = Array.from(document.querySelectorAll('[data-app-module-group]'));
 
     if (appSidebar && appSidebarToggle) {
         const desktopQuery = window.matchMedia('(min-width: 981px)');
@@ -51,6 +52,51 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
 
+        const setModuleOpen = (group, open) => {
+            const toggle = group.querySelector('[data-app-module-toggle]');
+            const panel = group.querySelector('[data-app-module-panel]');
+            toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            toggle.setAttribute('aria-label', `${open ? 'Contraer' : 'Desplegar'} ${toggle.dataset.moduleLabel}`);
+            toggle.querySelector('[data-app-module-action]').textContent = open ? 'Ocultar opciones' : 'Ver opciones';
+            panel.hidden = !open;
+        };
+
+        appModuleGroups.forEach((group) => {
+            const toggle = group.querySelector('[data-app-module-toggle]');
+            const panel = group.querySelector('[data-app-module-panel]');
+            if (!toggle || !panel) return;
+
+            setModuleOpen(group, toggle.getAttribute('aria-expanded') === 'true');
+            toggle.addEventListener('click', () => {
+                if (desktopQuery.matches && document.body.classList.contains('app-sidebar-collapsed')) {
+                    setDesktopCollapsed(false);
+                }
+                const open = toggle.getAttribute('aria-expanded') !== 'true';
+                appModuleGroups.forEach((other) => setModuleOpen(other, other === group && open));
+            });
+        });
+
+        const syncSgiAnchor = () => {
+            const activeAnchor = window.location.hash.slice(1);
+            const overview = appSidebar.querySelector('[data-app-sgi-overview]');
+            const anchorLinks = Array.from(appSidebar.querySelectorAll('[data-app-sgi-anchor]'));
+            const selected = anchorLinks.find((link) => link.dataset.appSgiAnchor === activeAnchor);
+            anchorLinks.forEach((link) => {
+                link.classList.toggle('app-nav-link--active', link === selected);
+                if (link === selected) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            });
+            if (overview && overview.classList.contains('app-nav-link--active') !== !selected) {
+                overview.classList.toggle('app-nav-link--active', !selected);
+                if (selected) overview.removeAttribute('aria-current');
+                else overview.setAttribute('aria-current', 'page');
+            }
+        };
+        if (appSidebar.querySelector('[data-app-sgi-overview]')) {
+            syncSgiAnchor();
+            window.addEventListener('hashchange', syncSgiAnchor);
+        }
+
         appNavGroups.forEach((group) => {
             const toggle = group.querySelector('[data-app-nav-toggle]');
             const panel = group.querySelector('[data-app-nav-panel]');
@@ -63,6 +109,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
                 panel.hidden = !open;
                 group.classList.toggle('app-nav-group--open', open);
+                const action = toggle.querySelector('[data-app-nav-action]');
+                if (action) action.textContent = open ? 'Ocultar' : 'Ver';
             };
 
             setOpen(toggle.getAttribute('aria-expanded') === 'true');
@@ -82,7 +130,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         document.addEventListener('keydown', (event) => {
             if (event.key === 'Escape') {
+                if (appSidebar.contains(document.activeElement)) {
+                    const group = document.activeElement.closest('[data-app-nav-group]');
+                    const nested = group?.querySelector('[data-app-nav-toggle][aria-expanded="true"]');
+                    if (nested) { nested.click(); nested.focus(); return; }
+                    const moduleGroup = document.activeElement.closest('[data-app-module-group]');
+                    if (moduleGroup) { setModuleOpen(moduleGroup,false); moduleGroup.querySelector('[data-app-module-toggle]').focus(); return; }
+                }
                 closeMobileSidebar();
+                if (!desktopQuery.matches) appSidebarToggle.focus();
             }
         });
 
@@ -1200,6 +1256,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const closeModal = () => {
+            if (document.body.classList.contains('sgi')) {
+                const url = new URL(window.location.href);
+                url.searchParams.delete('element_edit');
+                url.searchParams.delete('plan_edit');
+                if (url.hash === '#element-form') url.hash = '';
+                window.history.replaceState({}, '', url);
+            }
             if (closeUrl !== '') {
                 const url = new URL(window.location.href);
                 url.searchParams.delete('editar_usuario_id');

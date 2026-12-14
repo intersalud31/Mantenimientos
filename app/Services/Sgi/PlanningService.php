@@ -16,18 +16,33 @@ final class PlanningService
 
     public function catalog(Guard $guard): array
     {
-        return $this->access->authorized($guard, 'sgi.read', fn () => [
+        return $this->access->authorized($guard, 'sgi.read', function () {
+            $data=[
             'elements' => $this->db->table('sgi_elements')->orderBy('id')->get(),
             'plans' => $this->db->table('sgi_plans')->orderBy('id')->get(),
             'proposals' => $this->db->table('sgi_proposals')->orderByDesc('created_at')->limit(20)->get(['id','year','status','version']),
-        ]);
+            ];
+            $data['scheduleRows']=[];
+            foreach ($data['elements'] as $element) {
+                $plans=$data['plans']->where('element_id',$element->id);
+                foreach ($plans->isEmpty() ? [null] : $plans as $plan) {
+                    $data['scheduleRows'][]=['element'=>$element,'plan'=>$plan,
+                        'frequency'=>$plan ? PlanningOptions::label(json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR)) : 'Sin plan'];
+                }
+            }
+            $data['interventions']=PlanningOptions::INTERVENTIONS;
+            $data['frequencies']=PlanningOptions::FREQUENCIES;
+            return $data;
+        });
     }
 
     public function saveElement(Guard $guard, array $input): int
     {
+        if (empty($input['reason'])) $input['reason']=empty($input['id']) ? 'Creación de equipo/activo' : 'Edición de equipo/activo';
         $v = Validator::make($input, [
             'id'=>['nullable','integer','min:1'], 'version'=>['required','integer','min:0'],
             'name'=>['required','string','max:160'], 'code'=>['nullable','string','max:100'],
+            'area_process'=>['nullable','string','max:160'], 'location'=>['nullable','string','max:200'],
             'mode'=>['required','in:individual,quantity,space'], 'quantity'=>['required','integer','min:1','max:1000000'],
             'active'=>['required','boolean'], 'reason'=>['required','string','max:1000'],
         ])->validate();
@@ -39,6 +54,8 @@ final class PlanningService
                 throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes.');
             }
             $values = ['name'=>$v['name'],'code'=>$v['code'] ?? null,'mode'=>$v['mode'],'quantity'=>(int)$v['quantity'],
+                'area_process'=>array_key_exists('area_process',$v) ? $v['area_process'] : $old?->area_process,
+                'location'=>array_key_exists('location',$v) ? $v['location'] : $old?->location,
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
             if ($old) { $id=(int)$old->id; $this->db->table('sgi_elements')->where('id',$id)->update($values); }
             else $id=$this->db->table('sgi_elements')->insertGetId($values);
@@ -47,12 +64,43 @@ final class PlanningService
         });
     }
 
+    public function saveScheduleRow(Guard $guard, array $input): int
+    {
+        $v=Validator::make($input,[
+            'plan_id'=>['nullable','integer','min:1'], 'plan_version'=>['required','integer','min:0'],
+            'plan_quantity'=>['nullable','integer','min:1','max:1000000'],
+            'plan_active'=>['required','boolean'],
+        ])->validate();
+        return $this->access->authorized($guard,'sgi.plan',function () use ($guard,$input,$v) {
+            $old=empty($v['plan_id']) ? null : $this->db->table('sgi_plans')->where('id',$v['plan_id'])->first();
+            if ((!empty($v['plan_id']) && !$old) || ($old && (int)$old->element_id!==(int)($input['id'] ?? 0))) {
+                throw new DomainException('El plan no pertenece al activo seleccionado.');
+            }
+            if (!$old && !empty($input['id']) && $this->db->table('sgi_plans')->where('element_id',$input['id'])->exists()) {
+                throw new DomainException('Seleccione Editar fila para actualizar un plan existente.');
+            }
+            $plan=array_merge($input,['id'=>$v['plan_id'] ?? null,'version'=>$v['plan_version'],
+                'quantity'=>$v['plan_quantity'] ?? $input['quantity'] ?? null,'active'=>$v['plan_active']]);
+            $existingElement=empty($input['id']) ? null : $this->db->table('sgi_elements')->where('id',$input['id'])->first();
+            if ($old && $existingElement && isset($input['quantity']) && (int)$input['quantity']<(int)$existingElement->quantity) {
+                $this->savePlan($guard,array_merge($plan,['element_id'=>$existingElement->id]));
+                return $this->saveElement($guard,$input);
+            }
+            $element=$this->saveElement($guard,$input);
+            $plan['element_id']=$element;
+            $this->savePlan($guard,$plan);
+            return $element;
+        });
+    }
+
     public function savePlan(Guard $guard, array $input): int
     {
+        if (empty($input['reason'])) $input['reason']=empty($input['id']) ? 'Creación de plan' : 'Edición de plan';
         $v = Validator::make($input, [
             'id'=>['nullable','integer','min:1'], 'version'=>['required','integer','min:0'],
             'element_id'=>['required','integer','min:1'], 'intervention'=>['required','string','max:120'],
             'responsible'=>['required','string','max:160'], 'quantity'=>['required','integer','min:1','max:1000000'],
+            'responsible_process'=>['nullable','string','max:160'], 'provider_personnel'=>['nullable','string','max:200'],
             'anchor'=>['required','date_format:Y-m-d'], 'until'=>['nullable','date_format:Y-m-d','after_or_equal:anchor'],
             'rule'=>['required','array'], 'document_policy'=>['required','in:optional,per_execution,closure'],
             'active'=>['required','boolean'], 'reason'=>['required','string','max:1000'],
@@ -64,11 +112,16 @@ final class PlanningService
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule) {
             $old = empty($v['id']) ? null : $this->db->table('sgi_plans')->where('id',$v['id'])->first();
             $this->checkVersion($old, $v);
+            if (!in_array($v['intervention'],PlanningOptions::INTERVENTIONS,true) && (!$old || $old->intervention!==$v['intervention'])) {
+                throw new DomainException('Seleccione Inspección, M Preventivo o M Correctivo.');
+            }
             $element=$this->db->table('sgi_elements')->where('id',$v['element_id'])->first();
             if (!$element || !$element->active || (int)$v['quantity'] > (int)$element->quantity) {
                 throw new DomainException('Elemento activo y alcance disponible requeridos.');
             }
             $values=['element_id'=>(int)$v['element_id'],'intervention'=>$v['intervention'],'responsible'=>$v['responsible'],
+                'responsible_process'=>array_key_exists('responsible_process',$v) ? $v['responsible_process'] : $old?->responsible_process,
+                'provider_personnel'=>array_key_exists('provider_personnel',$v) ? $v['provider_personnel'] : $old?->provider_personnel,
                 'quantity'=>(int)$v['quantity'],'anchor'=>$v['anchor'],'until'=>$v['until'] ?? null,
                 'rule'=>json_encode($rule, JSON_THROW_ON_ERROR),'document_policy'=>$v['document_policy'],
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
@@ -95,7 +148,7 @@ final class PlanningService
                 $element=$this->db->table('sgi_elements')->where('id',$plan->element_id)->where('active',1)->first();
                 if (!$element || $plan->anchor > "$year-12-31" || ($plan->until && $plan->until < "$year-01-01")) continue;
                 $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,"$year-01-01","$year-12-31",
-                    json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until);
+                    json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
                 $existing=[];
                 foreach (array_chunk(array_column($windows,'key'),1000) as $keys) {
                     foreach ($this->db->table('sgi_activities')->whereIn('occurrence_key',$keys)->pluck('occurrence_key') as $key) $existing[$key]=true;
@@ -192,6 +245,173 @@ final class PlanningService
                 $row->totals=$state->totals(); $row->snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
             }
             return $page;
+        });
+    }
+
+    /** Project active dated plans and reconcile persisted occurrences without writing. */
+    public function upcoming(Guard $guard, string $today, string $search = ''): array
+    {
+        $until=\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d');
+        return $this->access->authorized($guard,'sgi.read',function () use ($today,$until,$search) {
+            $rows=$this->db->table('sgi_activity_context as c')
+                ->join('sgi_activities as a','a.id','=','c.activity_id')
+                ->join('sgi_plans as p','p.id','=','c.plan_id')
+                ->join('sgi_elements as e','e.id','=','p.element_id')
+                ->where('p.active',1)->where('e.active',1)
+                ->where('c.scheduled_start','<=',$until)
+                ->orderBy('c.scheduled_start')->orderBy('a.id')
+                ->select('a.*','c.snapshot','c.scheduled_start','c.scheduled_end','p.version as current_plan_version')->get();
+            $events=$this->db->table('sgi_quantity_events')->whereIn('activity_id',$rows->pluck('id'))
+                ->orderBy('sequence')->get()->groupBy('activity_id');
+            $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
+            // Include every persisted key, even outside the horizon or fully executed:
+            // adjusted dates and historical events must never be replaced by projections.
+            $known=array_fill_keys($this->db->table('sgi_activities')->pluck('occurrence_key')->all(),true);
+            $scheduled=array_fill_keys($this->db->table('sgi_schedules')->pluck('occurrence_key')->all(),true);
+            foreach ($rows as $row) {
+                if (isset($scheduled[$row->occurrence_key])) continue;
+                $snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
+                if (!in_array($snapshot['plan']['intervention'],['Inspección','M Preventivo','Mantenimiento preventivo'],true)) continue;
+                $element=$snapshot['element'];
+                if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',[$element['name'],$element['code'] ?? '',$element['area_process'] ?? '',$element['location'] ?? '']),'UTF-8'),$needle)) continue;
+                $state=new ActivityQuantities((int)$row->original_quantity);
+                foreach ($events[$row->id] ?? [] as $event) {
+                    if ($event->type==='reverse') $state->reverse($event->target_id,$event->reason);
+                    else $state->record($event->request_id,$event->type,(int)$event->quantity,$event->reason,json_decode($event->dependencies,true,512,JSON_THROW_ON_ERROR));
+                }
+                $row->totals=$state->totals();
+                if ($row->totals['pending']===0) continue;
+                $row->snapshot=$snapshot;$row->overdue=$row->scheduled_end<$today;
+                $result[]=$row;
+            }
+            $elements=$this->db->table('sgi_elements')->where('active',1)->get()->keyBy('id');
+            foreach ($this->db->table('sgi_plans')->where('active',1)->orderBy('id')->get() as $plan) {
+                $element=$elements[$plan->element_id] ?? null;
+                if (!$element || !$plan->anchor || $plan->anchor>$until ||
+                    !in_array($plan->intervention,['Inspección','M Preventivo','Mantenimiento preventivo'],true)) continue;
+                if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',[$element->name,$element->code ?? '',$element->area_process ?? '',$element->location ?? '']),'UTF-8'),$needle)) continue;
+                $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,$plan->anchor,$until,
+                    json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
+                foreach ($windows as $window) {
+                    if (isset($known[$window['key']]) || isset($scheduled[$window['key']])) continue;
+                    $result[]=(object)['id'=>null,'occurrence_key'=>$window['key'],
+                        'scheduled_start'=>$window['start'],'scheduled_end'=>$window['end'],
+                        'snapshot'=>['element'=>(array)$element,'plan'=>(array)$plan],
+                        'totals'=>(new ActivityQuantities((int)$plan->quantity))->totals(),
+                        'overdue'=>$window['end']<$today];
+                }
+            }
+            usort($result,static fn($a,$b)=>[$a->scheduled_start,$a->occurrence_key]<=>[$b->scheduled_start,$b->occurrence_key]);
+            return $result;
+        });
+    }
+
+    public function program(Guard $guard, string $key, int $version, string $date): int
+    {
+        Validator::make(['date'=>$date],['date'=>['required','date_format:Y-m-d']])->validate();
+        if (!app(\App\Services\Legacy\PeriodicidadMantenimientoService::class)->esDiaHabil($date)) {
+            throw new DomainException('La fecha programada debe ser un día hábil.');
+        }
+        return $this->access->authorized($guard,'sgi.plan',function ($actor) use ($guard,$key,$version,$date) {
+            if ($this->db->table('sgi_schedules')->where('occurrence_key',$key)->exists()) throw new DomainException('La actividad ya está programada.');
+            $rows=$this->upcoming($guard,now('America/Bogota')->format('Y-m-d'));
+            $row=collect($rows)->firstWhere('occurrence_key',$key);
+            if (!$row) throw new DomainException('La actividad ya no está disponible. Actualice el listado.');
+            $plan=$this->db->table('sgi_plans')->where('id',$row->snapshot['plan']['id'])->first();
+            if (!$plan || (int)$plan->version!==$version) throw new DomainException('El plan cambió. Actualice el listado.');
+            $values=['occurrence_key'=>$key,'plan_id'=>$plan->id,'plan_version'=>$version,
+                'expected_start'=>$row->scheduled_start,'expected_end'=>$row->scheduled_end,
+                'scheduled_on'=>$date,'quantity'=>$row->totals['pending'],
+                'snapshot'=>json_encode($row->snapshot,JSON_THROW_ON_ERROR),'actor_reference'=>$actor,'created_at'=>now()];
+            $values['precision']=$row->scheduled_start===$row->scheduled_end ? 'date' : 'period';
+            $id=$this->db->table('sgi_schedules')->insertGetId($values);
+            $this->audit('activity.scheduled',(string)$id,$actor,null,$values,'Programación de actividad');
+            return $id;
+        });
+    }
+
+    public function programmed(Guard $guard, string $search): array
+    {
+        return $this->access->authorized($guard,'sgi.read',function () use ($search) {
+            $rows=$this->db->table('sgi_schedules')->whereNotIn('id',$this->db->table('sgi_executions')->select('schedule_id'))->orderBy('scheduled_on')->orderBy('id')->get();
+            $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
+            foreach ($rows as $row) {
+                $row->snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
+                if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',array_intersect_key($row->snapshot['element'],array_flip(['name','code','area_process','location']))),'UTF-8'),$needle)) continue;
+                $result[]=$row;
+            }
+            return $result;
+        });
+    }
+
+    public function executeSchedule(Guard $guard, array $input, ?\Illuminate\Http\UploadedFile $pdf = null): int
+    {
+        $v=Validator::make($input,[
+            'schedule_id'=>['required','integer','min:1'],
+            'fecha_ejecucion'=>['required','date_format:Y-m-d','before_or_equal:'.now('America/Bogota')->format('Y-m-d')],
+            'performed_by'=>['required','string','max:160'], 'observaciones'=>['nullable','string','max:16000'],
+        ])->validate();
+        Validator::make(['constancia_pdf'=>$pdf],['constancia_pdf'=>['nullable','file','mimetypes:application/pdf','max:5120']])->validate();
+        if ($pdf && file_get_contents($pdf->getRealPath(),false,null,0,5)!=='%PDF-') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['constancia_pdf'=>'La constancia debe ser un archivo PDF válido.']);
+        }
+        $path=null;
+        try {
+            return $this->access->authorized($guard,'sgi.execute',function ($actor) use ($v,$pdf,&$path) {
+                // A retried database transaction must not leave its previous new file behind.
+                if ($path!==null) { \Illuminate\Support\Facades\Storage::disk('local')->delete($path);$path=null; }
+                $schedule=$this->db->table('sgi_schedules')->where('id',$v['schedule_id'])->lockForUpdate()->first();
+                if (!$schedule || $this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->exists()) throw new DomainException('La actividad no está disponible o ya fue ejecutada.');
+                $snapshot=json_decode($schedule->snapshot,true,512,JSON_THROW_ON_ERROR);
+                $store=new ActivityStore($this->db);
+                $activity=$this->db->table('sgi_activities')->where('occurrence_key',$schedule->occurrence_key)->first();
+                if (!$activity) {
+                    $plan=$snapshot['plan'];
+                    $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan['id'],$plan['anchor'],$plan['anchor'],$schedule->expected_end,
+                        json_decode($plan['rule'],true,512,JSON_THROW_ON_ERROR),$plan['until'] ?? null,afterAnchor:true);
+                    $window=collect($windows)->firstWhere('key',$schedule->occurrence_key);
+                    if (!$window) throw new DomainException('La ocurrencia original no coincide con su programación.');
+                    $activityId=$store->create('sgi-plan:'.$plan['id'],$window,(int)$schedule->quantity);
+                    $version=0;
+                } else { $activityId=(int)$activity->id;$version=(int)$activity->version; }
+                $store->append($activityId,$version,'schedule-execute:'.$schedule->id,'execute',(int)$schedule->quantity,'Cumplimiento de actividad programada',$actor);
+                if ($pdf) {
+                    $path='sgi/constancias/'.\Illuminate\Support\Str::uuid().'.pdf';
+                    if (!\Illuminate\Support\Facades\Storage::disk('local')->putFileAs(dirname($path),$pdf,basename($path))) throw new \RuntimeException('No fue posible guardar el PDF.');
+                }
+                $values=['schedule_id'=>$schedule->id,'executed_on'=>$v['fecha_ejecucion'],'performed_by'=>trim($v['performed_by']),
+                    'observations'=>$v['observaciones'] ?? null,'evidence_path'=>$path,'quantity'=>$schedule->quantity,'actor_reference'=>$actor,'created_at'=>now()];
+                $id=$this->db->table('sgi_executions')->insertGetId($values);
+                $this->audit('activity.executed',(string)$id,$actor,null,$values,'Cumplimiento de actividad programada');
+                return $id;
+            });
+        } catch (\Throwable $error) {
+            if ($path!==null) \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            throw $error;
+        }
+    }
+
+    public function executed(Guard $guard, string $search): array
+    {
+        return $this->access->authorized($guard,'sgi.read',function () use ($search) {
+            $rows=$this->db->table('sgi_executions as x')->join('sgi_schedules as s','s.id','=','x.schedule_id')
+                ->orderByDesc('x.executed_on')->orderByDesc('x.id')->select('x.*','s.snapshot','s.scheduled_on')->get();
+            $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
+            foreach ($rows as $row) {
+                $row->snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
+                if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',array_intersect_key($row->snapshot['element'],array_flip(['name','code','area_process','location']))),'UTF-8'),$needle)) continue;
+                $result[]=$row;
+            }
+            return $result;
+        });
+    }
+
+    public function executionEvidence(Guard $guard, int $id): string
+    {
+        return $this->access->authorized($guard,'sgi.read',function () use ($id) {
+            $path=$this->db->table('sgi_executions')->where('id',$id)->value('evidence_path');
+            if (!$path || !preg_match('#^sgi/constancias/[a-f0-9-]+\.pdf$#D',$path)) abort(404);
+            return $path;
         });
     }
 

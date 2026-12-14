@@ -32,7 +32,7 @@
     $notificationItems = is_array($notificationSummary['items'] ?? null) ? $notificationSummary['items'] : [];
     $notificationEmptyMessage = (string) ($notificationSummary['empty_message'] ?? 'No tienes notificaciones pendientes.');
 
-    $sidebarEntries = [
+    $tiSidebarEntries = [
         [
             'type' => 'link',
             'label' => 'Dashboard',
@@ -66,11 +66,13 @@
         ],
     ];
 
-    if ($module === 'sgi') {
-        $sidebarEntries = [
-            ['type'=>'link','label'=>'Cronograma','route'=>'sgi.index','icon'=>'CR'],
-        ];
-    }
+    $sgiSidebarEntries = [
+        ['type' => 'link', 'label' => 'Cronograma', 'route' => 'sgi.index', 'icon' => 'CR'],
+        ['type' => 'link', 'label' => 'Próximos', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
+        ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
+        ['type' => 'link', 'label' => 'Ejecutados', 'route' => 'sgi.executed', 'icon' => 'HE'],
+    ];
+    $sidebarEntries = $module === 'sgi' ? $sgiSidebarEntries : $tiSidebarEntries;
     $activeMenuLabel = '';
     $activeItemLabel = '';
     foreach ($sidebarEntries as $entry) {
@@ -99,11 +101,11 @@
 
 <aside class="app-sidebar" id="app-sidebar" data-app-sidebar aria-label="Navegaci&oacute;n principal del panel">
     <div class="app-sidebar-brand">
-        <a class="app-brand-link" href="{{ route($homeRoute) }}" aria-label="{{ $brand }}">
-            <span class="app-brand-mark" aria-hidden="true">{{ $module === 'sgi' ? 'SGI' : 'TI' }}</span>
+        <a class="app-brand-link" href="{{ route($homeRoute) }}" aria-label="Mantenimientos, inicio del módulo actual">
+            <span class="app-brand-mark" aria-hidden="true">@include('panel.partials.sidebar-icon',['name'=>'tools'])</span>
             <span class="app-brand-copy">
-                <strong>{{ $brand }}</strong>
-                <span>{{ $subbrand }}</span>
+                <strong>Mantenimientos</strong>
+                <span>Tecnología e inspección</span>
             </span>
         </a>
         <button
@@ -116,28 +118,40 @@
         </button>
     </div>
 
-    @include('panel.partials.module-switch', ['activeModule'=>$module])
-    <nav class="app-sidebar-nav" aria-label="Navegación del módulo {{ strtoupper($module) }}">
-        <span class="app-module-switch-title">Menú {{ strtoupper($module) }}</span>
-        <div class="app-nav-root-list" aria-label="Accesos principales">
-            @foreach ($sidebarEntries as $entry)
+    @include('panel.partials.module-switch')
+    <nav class="app-sidebar-nav" aria-label="Navegación principal">
+        @foreach (['ti' => ['label' => 'Mantenimientos TI', 'icon' => 'laptop', 'permission' => 'access-panel', 'entries' => $tiSidebarEntries], 'sgi' => ['label' => 'Mantenimiento e inspección SGI', 'icon' => 'shield', 'permission' => 'sgi.read', 'entries' => $sgiSidebarEntries]] as $sidebarModule => $moduleMenu)
+        @can($moduleMenu['permission'])
+        <section class="app-module-group {{ $module === $sidebarModule ? 'app-module-group--active' : '' }}" data-app-module-group>
+            <button type="button" class="app-module-trigger" data-app-module-toggle
+                aria-expanded="{{ $module === $sidebarModule ? 'true' : 'false' }}"
+                aria-controls="app-module-panel-{{ $sidebarModule }}"
+                aria-label="{{ $module === $sidebarModule ? 'Contraer' : 'Desplegar' }} {{ $moduleMenu['label'] }}"
+                data-module-label="{{ $moduleMenu['label'] }}"
+                title="{{ $moduleMenu['label'] }}">
+                <span class="app-module-heading">@include('panel.partials.sidebar-icon',['name'=>$moduleMenu['icon']])<span class="app-module-label">{{ $moduleMenu['label'] }}</span></span>
+                <span class="app-module-action" data-app-module-action aria-hidden="true">{{ $module === $sidebarModule ? 'Ocultar opciones' : 'Ver opciones' }}</span>
+            </button>
+            <div class="app-module-panel" id="app-module-panel-{{ $sidebarModule }}" data-app-module-panel @if ($module !== $sidebarModule) hidden @endif>
+            <div class="app-nav-root-list" aria-label="Opciones {{ strtoupper($sidebarModule) }}">
+            @foreach ($moduleMenu['entries'] as $entry)
                 @if (($entry['type'] ?? 'link') === 'link' && !empty($entry['route']) && Route::has($entry['route']))
                     <a
-                        href="{{ $periodoQuery !== [] ? route($entry['route'], $periodoQuery) : route($entry['route']) }}"
+                        href="{{ $sidebarModule === 'ti' && $periodoQuery !== [] ? route($entry['route'], $periodoQuery) : route($entry['route']) }}"
                         class="app-nav-link app-nav-link--root {{ $currentRoute === $entry['route'] ? 'app-nav-link--active' : '' }}"
                         data-app-sidebar-link
+                        @if ($sidebarModule === 'sgi' && $currentRoute === 'sgi.index') data-app-sgi-overview @endif
                         title="{!! $entry['label'] !!}"
                         @if ($currentRoute === $entry['route']) aria-current="page" @endif
                     >
-                        <span class="app-nav-icon" aria-hidden="true">{{ $entry['icon'] }}</span>
-                        <span class="app-nav-label">{!! $entry['label'] !!}</span>
+                        @include('panel.partials.sidebar-icon',['name'=>$entry['icon']])<span class="app-nav-label">{!! $entry['label'] !!}</span>
                     </a>
                 @elseif (($entry['type'] ?? 'link') === 'group')
                     @php
                         $menuActive = collect($entry['items'])->contains(static function ($item) use ($currentRoute) {
                             return !empty($item['route']) && $currentRoute === $item['route'];
                         });
-                        $menuId = 'app-sidebar-group-' . $loop->index;
+                        $menuId = 'app-sidebar-group-' . $sidebarModule . '-' . $loop->index;
                     @endphp
                     <section class="app-nav-group {{ $menuActive ? 'app-nav-group--active' : '' }}" data-app-nav-group>
                         <button
@@ -148,9 +162,8 @@
                             aria-controls="{{ $menuId }}"
                             title="{!! $entry['label'] !!}"
                         >
-                            <span class="app-nav-icon" aria-hidden="true">{{ $entry['icon'] }}</span>
-                            <span class="app-nav-label">{!! $entry['label'] !!}</span>
-                            <span class="app-nav-caret" aria-hidden="true"></span>
+                            @include('panel.partials.sidebar-icon',['name'=>$entry['icon']])<span class="app-nav-label">{!! $entry['label'] !!}</span>
+                            <span class="app-nav-disclosure-copy" data-app-nav-action>{{ $menuActive ? 'Ocultar' : 'Ver' }}</span>
                         </button>
 
                         <div class="app-nav-panel" id="{{ $menuId }}" data-app-nav-panel @if(!$menuActive) hidden @endif>
@@ -163,12 +176,10 @@
                                         title="{!! $item['label'] !!}"
                                         @if ($currentRoute === $item['route']) aria-current="page" @endif
                                     >
-                                        <span class="app-nav-icon app-nav-icon--sub" aria-hidden="true">{{ $item['icon'] }}</span>
-                                        <span class="app-nav-label">{!! $item['label'] !!}</span>
+                                        @include('panel.partials.sidebar-icon',['name'=>$item['icon']])<span class="app-nav-label">{!! $item['label'] !!}</span>
                                     </a>
                                 @else
                                     <span class="app-nav-link app-nav-link--disabled" title="{!! $item['label'] !!}">
-                                        <span class="app-nav-icon app-nav-icon--sub" aria-hidden="true">{{ $item['icon'] }}</span>
                                         <span class="app-nav-label">{!! $item['label'] !!}</span>
                                         <span class="app-nav-meta">Pr&oacute;ximamente</span>
                                     </span>
@@ -178,16 +189,11 @@
                     </section>
                 @endif
             @endforeach
-            @if($module === 'sgi')
-                @can('sgi.plan')
-                    @foreach(['elements'=>['EL','Elementos'],'plans'=>['PL','Planes'],'proposal-list'=>['PR','Propuestas']] as $anchor=>$item)
-                    <a class="app-nav-link app-nav-link--root" href="{{ route('sgi.index') }}#{{ $anchor }}" data-app-sidebar-link>
-                        <span class="app-nav-icon" aria-hidden="true">{{ $item[0] }}</span><span class="app-nav-label">{{ $item[1] }}</span>
-                    </a>
-                    @endforeach
-                @endcan
-            @endif
         </div>
+            </div>
+        </section>
+        @endcan
+        @endforeach
     </nav>
 
     <div class="app-sidebar-user-shell">
