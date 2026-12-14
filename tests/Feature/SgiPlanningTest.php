@@ -32,18 +32,435 @@ final class SgiPlanningTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['sgi_executions','sgi_schedules','sgi_planning_audit','sgi_activity_context','sgi_proposals','sgi_plans','sgi_elements','sgi_quantity_events','sgi_activities',
+        foreach (['sgi_element_notes','sgi_executions','sgi_schedules','sgi_planning_audit','sgi_activity_context','sgi_proposals','sgi_plans','sgi_elements','sgi_quantity_events','sgi_activities',
             'sgi_user_roles','sgi_role_permissions','sgi_roles','sgi_security_state','sgi_access_audit','sgi_memberships','usuarios_sistema'] as $table) Schema::dropIfExists($table);
         parent::tearDown();
     }
 
     private function service(): PlanningService { return app(PlanningService::class); }
+
+    private function notes(): \App\Services\Sgi\ElementObservationService
+    {
+        return app(\App\Services\Sgi\ElementObservationService::class);
+    }
+
+    public function test_element_notes_are_append_only_audited_and_idempotent(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $input=['body'=>"Falla detectada\nRevisar cierre.",'category'=>'falla','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'actor_reference'=>'usuario_sistema:999','actor_name'=>'Suplantado','created_at'=>'2000-01-01'];
+        $this->post(route('sgi.elements.observations.store',$element),$input)->assertRedirect(route('sgi.elements.observations',$element));
+        $this->post(route('sgi.elements.observations.store',$element),$input)->assertRedirect();
+        $this->post(route('sgi.elements.observations.store',$element),array_replace($input,['body'=>'Aclaración posterior','request_id'=>(string)\Illuminate\Support\Str::uuid()]))->assertRedirect();
+        self::assertSame(2,DB::table('sgi_element_notes')->count());
+        self::assertSame(2,DB::table('sgi_planning_audit')->where('action','element.note_added')->count());
+        $first=DB::table('sgi_element_notes')->orderBy('id')->first();
+        self::assertSame($input['body'],$first->body);
+        self::assertSame('usuario_sistema:1',$first->actor_reference);
+        self::assertSame(User::findOrFail(1)->nombre,$first->actor_name);
+        self::assertStringNotContainsString('2000-01-01',$first->created_at);
+        self::assertSame(0,DB::table('sgi_executions')->count());
+        self::assertSame(0,DB::table('sgi_schedules')->count());
+        $id=$first->id;
+        $this->put(route('sgi.elements.observations',$element),['id'=>$id,'body'=>'Cambio'])->assertStatus(405);
+        $this->delete(route('sgi.elements.observations',$element),['id'=>$id])->assertStatus(405);
+        self::assertSame($input['body'],DB::table('sgi_element_notes')->where('id',$id)->value('body'));
+    }
+
+    public function test_notes_validate_text_length_category_and_reused_requests(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $url=route('sgi.elements.observations.store',$element);
+        $input=['body'=>'Texto válido','category'=>'general','request_id'=>(string)\Illuminate\Support\Str::uuid()];
+        foreach ([['body'=>'   '],['body'=>str_repeat('a',16001)],['category'=>'invalid'],['request_id'=>'bad']] as $invalid) {
+            $this->postJson($url,array_replace($input,$invalid))->assertUnprocessable();
+        }
+        self::assertSame(0,DB::table('sgi_element_notes')->count());
+        $this->postJson($url,array_replace($input,['body'=>str_repeat('á',16000)]))->assertRedirect();
+        $this->postJson($url,$input)->assertUnprocessable();
+        $other=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Otro activo']));
+        $this->postJson(route('sgi.elements.observations.store',$other),$input)->assertUnprocessable();
+        self::assertSame(1,DB::table('sgi_element_notes')->count());
+    }
+
+    public function test_history_reuses_execution_notes_without_copying_and_escapes_long_text(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'dates','dates'=>['2026-12-14']],
+        ]));
+        $row=$this->service()->upcoming(Auth::guard(),'2026-12-14')[0];
+        $schedule=$this->service()->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14');
+        $text="<script>alert('x')</script>\n".str_repeat('Observación extensa. ',100).'FINAL_COMPLETO';
+        $execution=$this->service()->executeSchedule(Auth::guard(),[
+            'schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Técnico externo','observaciones'=>$text,
+        ]);
+        $this->notes()->add(Auth::guard(),$element,['body'=>'Comentario independiente','category'=>'revision','request_id'=>(string)\Illuminate\Support\Str::uuid()]);
+        $before=DB::table('sgi_planning_audit')->count();
+        $this->get(route('sgi.elements.observations',$element))->assertOk()->assertSee('Leer observación completa')
+            ->assertSee('FINAL_COMPLETO')->assertSee('Comentario independiente')->assertSee('Técnico externo')
+            ->assertSee('&lt;script&gt;',false)->assertDontSee('<script>alert(',false);
+        $response=$this->get(route('sgi.executed'))->assertOk()->assertSee('Ver detalle')->assertDontSee('FINAL_COMPLETO');
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(0,$xpath->query('//table/tbody/tr/td[1]//a')->length);
+        self::assertSame(0,$xpath->query('//div[contains(@class,"sgi-note-preview")]//a')->length);
+        self::assertSame(1,$xpath->query('//table/tbody/tr/td[last()]//*[@data-panel-action-menu-trigger]')->length);
+        self::assertSame(2,$xpath->query('//table/tbody/tr/td[last()]//a[@role="menuitem"]')->length);
+        $response=$this->get(route('sgi.index'))->assertOk();
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(0,$xpath->query('//table/tbody/tr/td[1]//a')->length);
+        self::assertSame(1,$xpath->query('//table/tbody/tr/td[last()]//*[@data-panel-action-menu-trigger]')->length);
+        $this->get(route('sgi.elements.observations',['id'=>$element,'execution'=>$execution]))->assertOk()
+            ->assertSee('FINAL_COMPLETO')->assertDontSee('Comentario independiente')->assertSee('Ver todo el historial');
+        self::assertSame($text,DB::table('sgi_executions')->where('id',$execution)->value('observations'));
+        self::assertSame(1,DB::table('sgi_element_notes')->count());
+        self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        $other=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Otro activo']));
+        $this->get(route('sgi.elements.observations',['id'=>$other,'execution'=>$execution]))->assertNotFound();
+        $this->travelBack();
+    }
+
+    public function test_notes_history_is_paginated_preserved_on_inactivation_and_read_only(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        for($i=0;$i<16;$i++) $this->notes()->add(Auth::guard(),$element,[
+            'body'=>'Nota '.$i,'category'=>'general','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+        ]);
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['id'=>$element,'version'=>1,'active'=>0]));
+        $before=DB::table('sgi_planning_audit')->count();
+        $this->get(route('sgi.elements.observations',$element))->assertOk()->assertSee('Activo inactivo')
+            ->assertViewHas('entries',fn($entries)=>$entries->total()===16 && $entries->count()===15);
+        $this->get(route('sgi.elements.observations',['id'=>$element,'page'=>2]))->assertOk()
+            ->assertViewHas('entries',fn($entries)=>$entries->count()===1);
+        self::assertSame(16,DB::table('sgi_element_notes')->count());
+        self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        $this->get(route('sgi.elements.observations',['id'=>$element,'page'=>0]))->assertSessionHasErrors('page');
+        $this->get(route('sgi.elements.observations',999999))->assertNotFound();
+    }
+
+    public function test_notes_require_independent_sgi_permissions_and_recheck_revocation(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $input=['body'=>'Comentario','category'=>'general','request_id'=>(string)\Illuminate\Support\Str::uuid()];
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.elements.observations',$element))->assertForbidden();
+        $this->postJson(route('sgi.elements.observations.store',$element),$input)->assertForbidden();
+        $this->actingAs(User::findOrFail(1));
+        DB::table('sgi_role_permissions')->where('permission','sgi.execute')->delete();
+        $this->get(route('sgi.elements.observations',$element))->assertOk()->assertDontSee('Guardar observación');
+        $this->postJson(route('sgi.elements.observations.store',$element),$input)->assertForbidden();
+        DB::table('usuarios_sistema')->where('id',1)->update(['estado'=>0]);
+        $this->get(route('sgi.elements.observations',$element))->assertForbidden();
+        self::assertSame(0,DB::table('sgi_element_notes')->count());
+        Auth::logout();
+        $this->get(route('sgi.elements.observations',$element))->assertRedirect(route('login.form'));
+    }
+
+    public function test_note_and_audit_rollback_together_on_failure(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $fail=true;
+        DB::connection()->beforeExecuting(function ($query) use (&$fail) {
+            if ($fail && str_starts_with($query,'insert into `sgi_planning_audit`')) throw new \RuntimeException('Synthetic audit failure');
+        });
+        try {
+            $this->notes()->add(Auth::guard(),$element,['body'=>'No persistir','category'=>'general','request_id'=>(string)\Illuminate\Support\Str::uuid()]);
+            self::fail('Expected audit failure');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Synthetic audit failure',$error->getMessage());
+        } finally { $fail=false; }
+        self::assertSame(0,DB::table('sgi_element_notes')->count());
+        self::assertSame(0,DB::table('sgi_planning_audit')->where('action','element.note_added')->count());
+    }
+
+    public function test_history_handles_pending_activation_without_losing_existing_data(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        Schema::drop('sgi_element_notes');
+        $this->get(route('sgi.elements.observations',$element))->assertOk()->assertSee('pendientes de activar')
+            ->assertDontSee('Guardar observación');
+        $this->postJson(route('sgi.elements.observations.store',$element),[
+            'body'=>'No guardar','category'=>'general','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+        ])->assertStatus(503);
+    }
+
+    private function dashboard(): array
+    {
+        return app(\App\Services\Sgi\DashboardService::class)->overview(Auth::guard(), '2026-12-14');
+    }
+
+    private function semesterDashboard(int $year = 2026, int $semester = 2): array
+    {
+        return app(\App\Services\Sgi\SemesterDashboardService::class)->summary(Auth::guard(), $year, $semester);
+    }
+
+    public function test_semester_dashboard_uses_independent_occurrences_and_read_only_totals(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['quantity'=>1,'mode'=>'individual']));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'quantity'=>1,'anchor'=>'2026-11-30','rule'=>['mode'=>'calendar','months'=>[12],'slots'=>[[1,15],[16,31]]],
+        ]));
+        $upcoming=$this->service()->upcoming(Auth::guard(),'2026-12-14');
+        $schedule=$this->service()->program(Auth::guard(),$upcoming[0]->occurrence_key,1,'2026-12-14');
+        $this->service()->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Prueba']);
+        $before=[];
+        foreach(DB::select('SHOW TABLES') as $table) {
+            $name=array_values((array)$table)[0];$before[$name]=DB::table($name)->get()->toJson();
+        }
+        $report=$this->semesterDashboard();
+        self::assertSame(2,$report['totals']['required']);
+        self::assertSame(1,$report['totals']['executed']);
+        self::assertSame(1,$report['totals']['pending']);
+        self::assertSame(0,$report['totals']['programmed']);
+        self::assertSame(50,$report['compliance']);
+        self::assertCount(2,$report['rows']);
+        self::assertCount(2,$report['recent']);
+        $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2]))->assertOk()
+            ->assertSee('Periodo de consulta')->assertSee('50%')->assertSee('Distribución operativa del semestre')->assertSee('Actividad reciente')
+            ->assertSee('reportes-metrics',false)->assertSee('reportes-distribution-chart',false);
+        foreach($before as $table=>$values)self::assertSame($values,DB::table($table)->get()->toJson(),$table);
+        $this->travelBack();
+    }
+
+    public function test_semester_dashboard_reconciles_partial_quantities_and_reversals_without_double_counting(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['quantity'=>10]));
+        $plan=$this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'quantity'=>10,'anchor'=>'2026-12-01','rule'=>['mode'=>'dates','dates'=>['2026-12-15']],
+        ]));
+        $window=(new \App\Services\Sgi\ActivityGenerator())->generate('sgi-plan:'.$plan,'2026-12-01','2026-12-01','2026-12-31',['mode'=>'dates','dates'=>['2026-12-15']])[0];
+        $store=new \App\Infrastructure\Sgi\ActivityStore(DB::connection());
+        $activity=$store->create('sgi-plan:'.$plan,$window,10);
+        $store->append($activity,0,'partial','execute',3,'Ejecución parcial','usuario_sistema:1');
+        $store->append($activity,1,'extra','expand',2,'Ampliación','usuario_sistema:1');
+        $store->append($activity,2,'cancel','cancel',2,'Cancelación','usuario_sistema:1');
+        $report=$this->semesterDashboard();
+        self::assertSame(10,$report['totals']['required']);
+        self::assertSame(3,$report['totals']['executed']);
+        self::assertSame(7,$report['totals']['pending']);
+        self::assertSame(2,$report['totals']['cancelled']);
+        self::assertSame(30,$report['compliance']);
+        self::assertCount(1,$report['rows']);
+        $store->append($activity,3,'undo','reverse',null,'Reversión','usuario_sistema:1',[], 'cancel');
+        $report=$this->semesterDashboard();
+        self::assertSame(12,$report['totals']['required']);
+        self::assertSame(9,$report['totals']['pending']);
+        self::assertSame(0,$report['totals']['cancelled']);
+        self::assertSame(25,$report['compliance']);
+    }
+
+    public function test_semester_dashboard_separates_due_period_from_execution_date_and_active_catalog(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-04 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-01','rule'=>['mode'=>'dates','dates'=>['2026-12-31','2027-01-15','2027-07-01']],
+        ]));
+        $upcoming=$this->service()->upcoming(Auth::guard(),'2026-12-14');
+        $schedule=$this->service()->program(Auth::guard(),$upcoming[0]->occurrence_key,1,'2027-01-04');
+        $this->service()->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2027-01-04','performed_by'=>'Prueba']);
+        $first=$this->semesterDashboard(2026,2);
+        self::assertSame(2,$first['totals']['required']);
+        self::assertSame(2,$first['totals']['executed']);
+        self::assertSame(100,$first['compliance']);
+        $second=$this->semesterDashboard(2027,1);
+        self::assertSame(2,$second['totals']['required']);
+        self::assertSame(0,$second['totals']['executed']);
+        self::assertSame(2,$second['totals']['pending']);
+        self::assertCount(1,$second['rows']);
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['id'=>$element,'version'=>1,'active'=>0]));
+        $first=$this->semesterDashboard(2026,2);
+        self::assertSame(0,$first['totals']['active_elements']);
+        self::assertSame(2,$first['totals']['executed']);
+        self::assertSame(2,$first['totals']['required']);
+        $this->travelBack();
+    }
+
+    public function test_semester_dashboard_distinguishes_unscheduled_future_and_unplanned_assets(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'interval','unit'=>'years','every'=>1],
+        ]));
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Sin plan']));
+        $report=$this->semesterDashboard();
+        self::assertSame(2,$report['totals']['active_elements']);
+        self::assertSame(1,$report['totals']['not_required']);
+        self::assertSame(1,$report['totals']['without_plan']);
+        self::assertSame(0,$report['totals']['required']);
+        self::assertSame(0,$report['compliance']);
+        $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2,'detalle'=>'no_exigibles']))->assertOk()
+            ->assertViewHas('detailRows',fn($rows)=>$rows->total()===1);
+        $this->getJson(route('sgi.dashboard',['semestre'=>3]))->assertUnprocessable();
+        $this->getJson(route('sgi.dashboard',['detalle_page'=>0]))->assertUnprocessable();
+        $this->getJson(route('sgi.dashboard',['anio'=>2199]))->assertUnprocessable();
+    }
+
+    public function test_semester_dashboard_keeps_programmed_and_pending_quantities_disjoint(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-01','rule'=>['mode'=>'dates','dates'=>['2026-12-15','2026-12-31']],
+        ]));
+        $upcoming=$this->service()->upcoming(Auth::guard(),'2026-12-14');
+        $this->service()->program(Auth::guard(),$upcoming[0]->occurrence_key,1,'2026-12-15');
+        $report=$this->semesterDashboard();
+        self::assertSame(4,$report['totals']['required']);
+        self::assertSame(2,$report['totals']['programmed']);
+        self::assertSame(2,$report['totals']['pending']);
+        self::assertSame(0,$report['totals']['executed']);
+        self::assertSame($report['totals']['required'],$report['totals']['executed']+$report['totals']['programmed']+$report['totals']['pending']);
+        $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2,'detalle'=>'programados']))->assertOk()
+            ->assertViewHas('detailRows',fn($rows)=>$rows->total()===1);
+    }
+
+    public function test_dashboard_is_read_only_and_distinguishes_plans_from_occurrences(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'dates','dates'=>['2026-12-14','2026-12-21']],
+        ]));
+        $before=[];
+        foreach(DB::select('SHOW TABLES') as $table) {
+            $name=array_values((array)$table)[0]; $before[$name]=DB::table($name)->get()->toJson();
+        }
+        $summary=$this->dashboard();
+        self::assertSame(['active_plans'=>1,'sin_programar'=>1,'programados'=>0,'ejecutados'=>0],$summary['totals']);
+        self::assertSame(['upcoming'=>2,'programmed'=>0,'executed'=>0],$summary['activities']);
+        foreach($before as $table=>$values) self::assertSame($values,DB::table($table)->get()->toJson(),$table);
+        $this->get(route('sgi.dashboard'))->assertOk()->assertSee('Dashboard SGI')->assertSee('Detalle de planes')
+            ->assertSee('data-plan-count="sin_programar"',false);
+    }
+
+    public function test_dashboard_tracks_programming_execution_and_repeated_plan_without_double_counting(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'dates','dates'=>['2026-12-14','2026-12-21']],
+        ]));
+        $row=$this->service()->upcoming(Auth::guard(),'2026-12-14')[0];
+        $id=$this->service()->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14');
+        self::assertSame(['active_plans'=>1,'sin_programar'=>0,'programados'=>1,'ejecutados'=>0],$this->dashboard()['totals']);
+        $this->service()->executeSchedule(Auth::guard(),['schedule_id'=>$id,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona sintética']);
+        self::assertSame(['active_plans'=>1,'sin_programar'=>0,'programados'=>0,'ejecutados'=>1],$this->dashboard()['totals']);
+        $next=$this->service()->upcoming(Auth::guard(),'2026-12-14')[0];
+        $this->service()->program(Auth::guard(),$next->occurrence_key,1,'2026-12-21');
+        $summary=$this->dashboard();
+        self::assertSame(['active_plans'=>1,'sin_programar'=>0,'programados'=>1,'ejecutados'=>1],$summary['totals']);
+        self::assertSame(['upcoming'=>0,'programmed'=>1,'executed'=>1],$summary['activities']);
+        $this->travelBack();
+    }
+
+    public function test_dashboard_separates_future_plans_and_elements_without_plan(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Sin plan']));
+        $plan=$this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'interval','unit'=>'years','every'=>1],
+        ]));
+        $summary=$this->dashboard();
+        self::assertSame(1,$summary['totals']['sin_programar']);
+        self::assertSame(0,$summary['activities']['upcoming']);
+        self::assertSame(1,$summary['withoutPlan']);
+        DB::table('sgi_plans')->where('id',$plan)->update(['active'=>0]);
+        self::assertSame(0,$this->dashboard()['totals']['active_plans']);
+        self::assertSame(2,$this->dashboard()['withoutPlan']);
+    }
+
+    public function test_dashboard_filters_paginate_and_never_grant_ti_role_sgi_access(): void
+    {
+        for($i=0;$i<21;$i++) {
+            $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Equipo '.$i]));
+            $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),['anchor'=>'2026-12-14']));
+        }
+        $this->get(route('sgi.dashboard',['estado'=>'sin_programar','q'=>'Equipo','page'=>2]))->assertOk()
+            ->assertSee('21 planes en esta consulta.')->assertViewHas('rows',fn($rows)=>$rows->count()===1);
+        $this->get(route('sgi.dashboard',['estado'=>'programados']))->assertOk()->assertViewHas('rows',fn($rows)=>$rows->total()===0);
+        $this->get(route('sgi.dashboard',['q'=>'inexistente']))->assertOk()->assertSee('No hay planes que coincidan');
+        $this->getJson(route('sgi.dashboard',['estado'=>'invalid']))->assertUnprocessable();
+        $this->getJson(route('sgi.dashboard',['page'=>0]))->assertUnprocessable();
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.dashboard'))->assertForbidden();
+        $this->actingAs(User::findOrFail(1));
+        DB::table('usuarios_sistema')->where('id',1)->update(['estado'=>0]);
+        $this->get(route('sgi.dashboard'))->assertForbidden();
+        Auth::logout();
+        $this->get(route('sgi.dashboard'))->assertRedirect(route('login.form'));
+    }
     private function element(): array { return ['version'=>0,'name'=>'Botiquines de prueba','mode'=>'quantity','quantity'=>2,'active'=>1,'reason'=>'Alta sintética']; }
     private function plan(int $element): array
     {
         return ['version'=>0,'element_id'=>$element,'intervention'=>'Inspección','responsible'=>'Responsable sintético','quantity'=>2,
             'anchor'=>'2026-01-01','until'=>null,'rule'=>['mode'=>'calendar','months'=>range(1,12),'slots'=>[[1,15],[16,31]]],
             'document_policy'=>'closure','active'=>1,'reason'=>'Alta sintética'];
+    }
+
+    public function test_new_plan_does_not_require_or_invent_internal_responsible(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $input=$this->plan($element); unset($input['responsible']);
+        $id=$this->service()->savePlan(Auth::guard(),$input);
+        self::assertSame('',DB::table('sgi_plans')->where('id',$id)->value('responsible'));
+        $this->get(route('sgi.index'))->assertOk()->assertDontSee('name="responsible"',false);
+    }
+
+    public function test_monthly_inspections_show_single_due_dates_and_execute_independently(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $service->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'quantity'=>1,'anchor'=>'2026-11-30',
+        ]));
+        $rows=collect($service->upcoming(Auth::guard(),'2026-12-14'));
+        $first=$rows->firstWhere('scheduled_end','2026-12-15');
+        $second=$rows->firstWhere('scheduled_end','2026-12-31');
+        self::assertNotNull($first); self::assertNotNull($second);
+        self::assertNotSame($first->occurrence_key,$second->occurrence_key);
+        $before=DB::table('sgi_planning_audit')->count();
+        $this->get(route('sgi.upcoming'))->assertOk()
+            ->assertSee('<time datetime="2026-12-15">15/12/2026</time>',false)
+            ->assertSee('<time datetime="2026-12-31">31/12/2026</time>',false)
+            ->assertSee('data-maintenance-suggested-date="2026-12-15"',false)
+            ->assertDontSee('Fecha o periodo previsto');
+        self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        $schedule=$service->program(Auth::guard(),$first->occurrence_key,1,'2026-12-15');
+        $this->get(route('sgi.programmed'))->assertOk()
+            ->assertSee('<time datetime="2026-12-15">15/12/2026</time>',false);
+        $stored=DB::table('sgi_schedules')->where('id',$schedule)->first();
+        self::assertSame('2026-12-01',$stored->expected_start);
+        self::assertSame('2026-12-15',$stored->expected_end);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-15 10:00:00','America/Bogota'));
+        $service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-15','performed_by'=>'Persona sintética']);
+        $pending=collect($service->upcoming(Auth::guard(),'2026-12-15'));
+        self::assertNull($pending->firstWhere('occurrence_key',$first->occurrence_key));
+        self::assertSame(1,$pending->firstWhere('occurrence_key',$second->occurrence_key)->totals['pending']);
+        self::assertSame(1,DB::table('sgi_executions')->count());
+        self::assertSame(1,DB::table('sgi_quantity_events')->where('type','execute')->count());
+        $this->travelBack();
+    }
+
+    public function test_calendar_due_date_clamps_to_february_without_merging_occurrences(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-02-01 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),['anchor'=>'2027-01-31']));
+        $rows=collect($this->service()->upcoming(Auth::guard(),'2027-02-01'));
+        self::assertNotSame($rows->firstWhere('scheduled_end','2027-02-15')->occurrence_key,$rows->firstWhere('scheduled_end','2027-02-28')->occurrence_key);
+        $this->get(route('sgi.upcoming'))->assertOk()->assertSee('<time datetime="2027-02-28">28/02/2027</time>',false);
+        $this->travelBack();
+    }
+
+    public function test_plan_edit_without_retired_field_preserves_historical_responsible(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $id=$this->service()->savePlan(Auth::guard(),$this->plan($element));
+        $input=$this->plan($element); unset($input['responsible']);
+        $this->service()->savePlan(Auth::guard(),array_replace($input,['id'=>$id,'version'=>1]));
+        self::assertSame('Responsable sintético',DB::table('sgi_plans')->where('id',$id)->value('responsible'));
     }
     public function test_upcoming_projects_dated_plans_and_reconciles_confirmed_pending_scope(): void
     {

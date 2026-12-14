@@ -6,6 +6,7 @@
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
     @include('panel.partials.usuarios-saas-overrides')
+    @stack('styles')
     <style>
         body.sgi .sgi-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
         body.sgi .sgi-grid > .card {margin:0 !important}
@@ -24,13 +25,15 @@
         body.sgi .sgi-error {border-color:#fca5a5;background:#fef2f2}
         body.sgi details {margin-top:18px} body.sgi summary {cursor:pointer;font-weight:600;margin-bottom:12px}
         body.sgi .sgi-row {border-top:1px solid #e2e8f0;padding-top:16px;margin-top:16px}
+        body.sgi .sgi-note-text {white-space:pre-wrap;overflow-wrap:anywhere;max-width:80ch}
+        body.sgi .sgi-note-preview {max-width:28ch;white-space:normal;overflow-wrap:anywhere}
         @media(max-width:640px){body.sgi .card{padding:16px;border-radius:18px}}
     </style>
 </head>
 <body class="dashboard-modern sgi">
 @include('panel.partials.topbar-saas', ['module'=>'sgi','brand'=>'Mantenimientos SGI',
-    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.upcoming') ? 'Próximos SGI' : (request()->routeIs('sgi.programmed') ? 'Programados SGI' : (request()->routeIs('sgi.executed') ? 'Ejecutados SGI' : 'Cronograma SGI')),'showModuleContext'=>false])
-<main class="wrap" id="sgi-content">
+    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.dashboard') ? 'Dashboard SGI' : (request()->routeIs('sgi.upcoming') ? 'Próximos SGI' : (request()->routeIs('sgi.programmed') ? 'Programados SGI' : (request()->routeIs('sgi.executed') ? 'Ejecutados SGI' : 'Cronograma SGI'))),'showModuleContext'=>false])
+<main class="wrap @yield('main-class')" id="sgi-content">
     <div role="status" aria-live="polite">
         @if(!$__env->hasSection('hide-success') && session('success'))<p class="sgi-message">{{ session('success') }}</p>@endif
         @if($errors->any())<div class="sgi-message sgi-error" role="alert"><strong>No se guardó la operación.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif

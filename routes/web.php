@@ -27,6 +27,8 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/reportes/pendientes', [PanelController::class, 'reportesPendientes'])->name('panel.reportes.pendientes');
     Route::get('/panel/reportes/base-fase', [PanelController::class, 'reportesBaseFase'])->name('panel.reportes.base-fase');
     Route::get('/panel/usuarios', [PanelController::class, 'usuarios'])->name('panel.usuarios');
+    Route::get('/panel/equipos/{id}/observaciones', [\App\Http\Controllers\EquipoObservacionController::class, 'index'])->whereNumber('id')->name('panel.equipo.observaciones');
+    Route::post('/panel/equipos/{id}/observaciones', [\App\Http\Controllers\EquipoObservacionController::class, 'store'])->whereNumber('id')->name('panel.equipo.observaciones.crear');
     Route::get('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'index'])->whereNumber('id')->name('panel.equipo.asignaciones');
     Route::post('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'store'])->whereNumber('id')->name('panel.equipo.reasignar');
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
@@ -59,6 +61,11 @@ Route::post('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::clas
     ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.change');
 
 Route::middleware('auth')->prefix('sgi')->group(function () {
+    Route::get('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'index'])
+        ->whereNumber('id')->middleware('can:sgi.read')->name('sgi.elements.observations');
+    Route::post('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'store'])
+        ->whereNumber('id')->middleware(['can:sgi.read', 'can:sgi.execute'])->name('sgi.elements.observations.store');
+    Route::get('/dashboard', \App\Http\Controllers\Sgi\DashboardController::class)->middleware('can:sgi.read')->name('sgi.dashboard');
     Route::get('/proximos', [\App\Http\Controllers\Sgi\PlanningController::class, 'upcoming'])->middleware('can:sgi.read')->name('sgi.upcoming');
     Route::get('/programados', [\App\Http\Controllers\Sgi\PlanningController::class, 'programmed'])->middleware('can:sgi.read')->name('sgi.programmed');
     Route::post('/ejecutar', [\App\Http\Controllers\Sgi\PlanningController::class, 'execute'])->middleware('can:sgi.execute')->name('sgi.execute');
