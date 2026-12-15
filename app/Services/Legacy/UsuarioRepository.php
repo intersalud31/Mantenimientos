@@ -149,12 +149,12 @@ class UsuarioRepository
                 $this->resumenService->sincronizarResumenUsuario($usuarioId);
             });
         } catch (\Throwable $e) {
-            return ['ok' => false, 'mensaje' => 'No se pudo crear el usuario. Verifica si el codigo activo o el serial ya existen.'];
+            return ['ok' => false, 'mensaje' => 'No se pudo registrar el computador. Verifica si el codigo de activo o el serial ya existen.'];
         }
 
         $mensaje = $tipoEquipo === 'nuevo'
-            ? 'Usuario creado correctamente. El primer mantenimiento quedo programado automaticamente para dentro de ' . $this->periodicidadService->textoCicloParaTipoEquipo($tipoEquipo) . '.'
-            : 'Usuario creado correctamente. El primer mantenimiento quedo programado automaticamente para dentro de ' . $this->periodicidadService->textoCicloParaTipoEquipo($tipoEquipo) . '.';
+            ? 'Computador registrado correctamente. El primer mantenimiento quedo programado automaticamente para dentro de ' . $this->periodicidadService->textoCicloParaTipoEquipo($tipoEquipo) . '.'
+            : 'Computador registrado correctamente. El primer mantenimiento quedo programado automaticamente para dentro de ' . $this->periodicidadService->textoCicloParaTipoEquipo($tipoEquipo) . '.';
 
         return ['ok' => true, 'mensaje' => $mensaje];
     }
@@ -234,7 +234,7 @@ class UsuarioRepository
         if ($totalMantenimientos > 0) {
             return [
                 'ok' => false,
-                'mensaje' => 'No se puede eliminar este usuario porque tiene mantenimientos asociados. Usa Desactivar.',
+                'mensaje' => 'No se puede eliminar este computador porque tiene mantenimientos asociados. Usa Desactivar.',
             ];
         }
 
@@ -244,10 +244,10 @@ class UsuarioRepository
             ->delete();
 
         if ($eliminado <= 0) {
-            return ['ok' => false, 'mensaje' => 'No se encontro el usuario para eliminar.'];
+            return ['ok' => false, 'mensaje' => 'No se encontro el computador para eliminar.'];
         }
 
-        return ['ok' => true, 'mensaje' => 'Usuario eliminado correctamente.'];
+        return ['ok' => true, 'mensaje' => 'Computador eliminado correctamente.'];
     }
 
     public function resolverCodigoActivoPorBusqueda(string $busqueda): array

@@ -641,7 +641,7 @@ class PanelController extends Controller
             'nuevo_usuario' => 1,
         ])->with(
             $resultado['ok'] ? 'panel_message' : 'panel_error',
-            $resultado['mensaje'] ?? 'No se pudo crear el usuario.'
+            $resultado['mensaje'] ?? 'No se pudo registrar el computador.'
         );
     }
 
@@ -661,7 +661,7 @@ class PanelController extends Controller
             'q_usuarios' => (string) ($data['filtro_q_usuarios'] ?? ''),
         ])->with(
             $ok ? 'panel_message' : 'panel_error',
-            $ok ? 'Estado de usuario actualizado.' : 'No se pudo cambiar el estado del usuario.'
+            $ok ? 'Estado del computador actualizado.' : 'No se pudo cambiar el estado del computador.'
         );
     }
 
@@ -724,7 +724,7 @@ class PanelController extends Controller
             'q_usuarios' => (string) ($data['filtro_q_usuarios'] ?? ''),
         ])->with(
             $ok ? 'panel_message' : 'panel_error',
-            $ok ? 'Usuario actualizado correctamente.' : 'No se pudo actualizar el usuario.'
+            $ok ? 'Registro del computador actualizado correctamente.' : 'No se pudo actualizar el registro del computador.'
         );
     }
 

@@ -1006,8 +1006,8 @@ class PanelActionFlowTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('data-panel-action-menu', false);
-        $response->assertSee('Editar usuario', false);
-        $response->assertSee('Desactivar usuario', false);
+        $response->assertSee('Editar registro del computador', false);
+        $response->assertSee('Desactivar computador', false);
         $response->assertDontSee('Eliminar usuario', false);
         $response->assertDontSee('data-user-actions-trigger', false);
     }

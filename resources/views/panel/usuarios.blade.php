@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Usuarios</title>
+    <title>Inventario de computadores</title>
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
     @include('panel.partials.usuarios-saas-overrides')
@@ -23,10 +23,10 @@
         ];
     @endphp
     <main class="wrap" data-users-async='@json($userAsyncActions)'>
-        <section class="module-header" aria-label="Usuarios">
+        <section class="module-header" aria-label="Inventario de computadores">
             <div class="module-header-copy">
-                <h1 class="module-header-title">Usuarios</h1>
-                <p class="module-header-subtitle">Administraci&oacute;n de usuarios, activos y gesti&oacute;n de estados.</p>
+                <h1 class="module-header-title">Inventario de computadores</h1>
+                <p class="module-header-subtitle">Consulta y administra los computadores, sus responsables, c&oacute;digos de activo, seriales y &aacute;reas de asignaci&oacute;n.</p>
             </div>
         </section>
 
@@ -121,18 +121,16 @@
         <section class="card users-module-shell users-module-shell--head">
             <div class="users-toolbar users-toolbar--integrated">
                 <div>
-                    <h2 class="panel-section-title">Buscar usuarios</h2>
-                    <p class="muted panel-section-subtitle">Busca por nombre, c&oacute;digo de activo, serial o &aacute;rea.</p>
+                    <h2 class="panel-section-title">Buscar computadores</h2>
                 </div>
                 <div class="users-toolbar-actions">
-                    <button class="btn btn-primary" type="button" data-user-create-open>+ Crear usuario</button>
+                    <button class="btn btn-primary" type="button" data-user-create-open>+ Registrar computador</button>
                 </div>
             </div>
 
             <x-panel.live-search
                 action="{{ route('panel.usuarios') }}"
                 name="q_usuarios"
-                label="Buscar usuarios"
                 placeholder="{{ $placeholderUsuarios }}"
                 value="{{ $busquedaActual }}"
                 target="#usuarios-listado"
@@ -152,7 +150,7 @@
             <div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="crear-usuario-title" tabindex="-1">
                 <div class="user-modal-header">
                     <div>
-                        <h2 id="crear-usuario-title" class="panel-section-title-lg">Crear usuario</h2>
+                        <h2 id="crear-usuario-title" class="panel-section-title-lg">Registrar computador</h2>
                     </div>
                     <button type="button" class="btn btn-ghost" data-user-create-close>Cerrar</button>
                 </div>
@@ -165,12 +163,12 @@
 
                     <div class="user-modal-grid">
                         <label>
-                            <span>Nombre</span>
+                            <span>Responsable actual</span>
                             <input id="nombre" name="nombre" value="{{ old('nombre') }}" @error('nombre') aria-invalid="true" @enderror required>
                             @error('nombre')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
                         <label>
-                            <span>C&oacute;digo activo</span>
+                            <span>C&oacute;digo de activo</span>
                             <input id="codigo_activo" name="codigo_activo" type="number" min="1" value="{{ old('codigo_activo') }}" @error('codigo_activo') aria-invalid="true" @enderror required>
                             @error('codigo_activo')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
@@ -190,7 +188,7 @@
                             @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
                         <label class="field-wide">
-                            <span>{{ $origenEquipoPresenter->fieldLabel() }}</span>
+                            <span>Origen del activo</span>
                             <select id="tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                 @foreach ($origenEquipoOptions as $origenEquipoOption)
                                     <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', 'normal') === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>
@@ -258,7 +256,7 @@
                             @error('fecha_ultimo_mantenimiento_base')<span class="field-error">{{ $message }}</span>@enderror
                         </div>
                         <div class="field-actions">
-                            <button class="btn btn-primary" type="submit">Crear usuario</button>
+                            <button class="btn btn-primary" type="submit">Registrar computador</button>
                         </div>
                     </div>
                 </form>
@@ -276,7 +274,7 @@
                 <div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="editar-usuario-title" tabindex="-1">
                     <div class="user-modal-header">
                         <div>
-                            <h2 id="editar-usuario-title" class="panel-section-title-lg">Editar usuario</h2>
+                            <h2 id="editar-usuario-title" class="panel-section-title-lg">Editar registro del computador</h2>
                         </div>
                         <button type="button" class="btn btn-ghost" data-user-edit-close>Cerrar</button>
                     </div>
@@ -295,7 +293,7 @@
                                 @error('nombre')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
                             <label>
-                                <span>C&oacute;digo activo</span>
+                                <span>C&oacute;digo de activo</span>
                                 <input id="editar_codigo_activo" name="codigo_activo" type="number" min="1" value="{{ old('codigo_activo', $usuarioEdicion['codigo_activo']) }}" @error('codigo_activo') aria-invalid="true" @enderror required>
                                 @error('codigo_activo')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
@@ -317,7 +315,7 @@
                                 @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
                             <label class="field-wide">
-                                <span>{{ $origenEquipoPresenter->fieldLabel() }}</span>
+                                <span>Origen del activo</span>
                                 <select id="editar_tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                     @foreach ($origenEquipoOptions as $origenEquipoOption)
                                         <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', $usuarioEdicion['tipo_equipo']) === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>

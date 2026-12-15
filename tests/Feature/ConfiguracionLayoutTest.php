@@ -59,7 +59,7 @@ class ConfiguracionLayoutTest extends TestCase
         $response->assertSee('Juan Manuel');
         $response->assertDontSee('Buscar usuario');
         $response->assertDontSee('Gestionar estado del mantenimiento');
-        $response->assertSee('Usuarios');
+        $response->assertSee('Inventario');
         $response->assertSee('Ejecutados');
         $response->assertDontSee('Vista general');
         $response->assertDontSee('Cantidad de reversiones');

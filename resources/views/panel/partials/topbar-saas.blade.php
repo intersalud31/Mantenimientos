@@ -41,9 +41,9 @@
         ],
         [
             'type' => 'link',
-            'label' => 'Usuarios',
+            'label' => 'Inventario',
             'route' => 'panel.usuarios',
-            'icon' => 'US',
+            'icon' => 'laptop',
         ],
         [
             'type' => 'group',

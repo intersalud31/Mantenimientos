@@ -42,10 +42,10 @@
 <section class="card users-module-shell users-module-shell--table" id="usuarios-listado" data-panel-filter-live-target>
     <div class="panel-card-header panel-topline-spaced">
         <div class="panel-title-block">
-            <h2 class="panel-section-title">Usuarios por &aacute;rea</h2>
+            <h2 class="panel-section-title">Computadores por &aacute;rea</h2>
         </div>
         <div class="panel-meta-row">
-            <span class="chip chip--neutral">{{ $totalUsuarios }} registro(s)</span>
+            <span class="chip chip--neutral">{{ $totalUsuarios }} computador(es)</span>
         </div>
     </div>
 
@@ -53,11 +53,11 @@
         <table class="tabla-premium user-table">
             <thead>
                 <tr>
-                    <th>Usuario</th>
-                    <th>C&oacute;digo</th>
+                    <th>Responsable</th>
+                    <th>C&oacute;digo de activo</th>
                     <th>Serial</th>
                     <th>&Aacute;rea</th>
-                    <th>{{ $origenEquipoPresenter->fieldLabel() }}</th>
+                    <th>Origen del activo</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -71,7 +71,7 @@
                                     <span class="users-group-caret"></span>
                                     <span>
                                         <h3 class="users-group-title">{{ $presentarTexto($areaNombre) }}</h3>
-                                        <span class="users-group-count">{{ $grupoCount }} usuario(s)</span>
+                                        <span class="users-group-count">{{ $grupoCount }} computador(es)</span>
                                     </span>
                                 </span>
                             </button>
@@ -94,7 +94,7 @@
                                 ],
                                 [
                                     'type' => 'link',
-                                    'label' => 'Editar usuario',
+                                    'label' => 'Editar registro del computador',
                                     'href' => route('panel.usuarios', array_filter([
                                         'q_usuarios' => $busquedaActual,
                                         'editar_usuario_id' => $fila['id'],
@@ -103,7 +103,7 @@
                                 ],
                                 [
                                     'type' => 'form',
-                                    'label' => $estadoActivo ? 'Desactivar usuario' : 'Activar usuario',
+                                    'label' => $estadoActivo ? 'Desactivar computador' : 'Activar computador',
                                     'action' => route('panel.usuarios.estado'),
                                     'fields' => [
                                         'usuario_id' => $fila['id'],
@@ -138,7 +138,7 @@
             @empty
                 <tbody>
                     <tr>
-                        <td colspan="6" class="muted panel-table-empty">No hay usuarios para mostrar.</td>
+                        <td colspan="6" class="muted panel-table-empty">No hay computadores para mostrar.</td>
                     </tr>
                 </tbody>
             @endforelse
