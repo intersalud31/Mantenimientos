@@ -2,8 +2,8 @@
 @section('hide-success', '1')
 @section('content')
 <header class="topline"><h1>Cronograma de Mantenimiento-Inspección SGI</h1></header>
-<section class="card users-module-shell users-module-shell--head">
-<div class="users-toolbar users-toolbar--integrated"><div><h2 class="panel-section-title">Buscar equipos y activos</h2></div><div class="users-toolbar-actions">@can('sgi.plan')<button class="btn btn-primary" type="button" data-user-create-open>+ Añadir equipo/activo</button>@endcan</div></div>
+<section class="card users-module-shell users-module-shell--head sgi-asset-search">
+<div class="users-toolbar"><div><h2 class="panel-section-title">Buscar equipos y activos</h2></div><div class="users-toolbar-actions">@can('sgi.plan')<button class="btn btn-primary" type="button" data-user-create-open>+ Añadir equipo/activo</button>@endcan</div></div>
 <x-panel.live-search :action="route('sgi.index')" name="q" label="Buscar equipos y activos" placeholder="Equipo, código, área o ubicación" :value="request('q','')" target="#elements" />
 </section>
 @php

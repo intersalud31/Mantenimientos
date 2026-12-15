@@ -35,7 +35,7 @@
     $tiSidebarEntries = [
         [
             'type' => 'link',
-            'label' => 'Dashboard',
+            'label' => 'Resumen de mantenimientos',
             'route' => 'panel.reportes',
             'icon' => 'DB',
         ],
@@ -67,7 +67,7 @@
     ];
 
     $sgiSidebarEntries = [
-        ['type' => 'link', 'label' => 'Dashboard', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
+        ['type' => 'link', 'label' => 'Resumen de mantenimiento e inspección', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
         ['type' => 'link', 'label' => 'Cronograma', 'route' => 'sgi.index', 'icon' => 'CR'],
         ['type' => 'link', 'label' => 'Próximos', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
         ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
@@ -121,6 +121,7 @@
     </div>
 
     @include('panel.partials.module-switch')
+    @include('panel.partials.content-presentation')
     <nav class="app-sidebar-nav" aria-label="Navegación principal">
         @foreach (['ti' => ['label' => 'Mantenimientos TI', 'icon' => 'laptop', 'permission' => 'access-panel', 'entries' => $tiSidebarEntries], 'sgi' => ['label' => 'Mantenimiento e inspección SGI', 'icon' => 'shield', 'permission' => 'sgi.read', 'entries' => $sgiSidebarEntries]] as $sidebarModule => $moduleMenu)
         @can($moduleMenu['permission'])
@@ -218,14 +219,11 @@
             data-app-sidebar-toggle
             aria-controls="app-sidebar"
             aria-expanded="false"
-            aria-label="Abrir o plegar navegaci&oacute;n"
+            aria-label="Contraer panel lateral"
         >
-            <span class="app-toggle-lines" aria-hidden="true"></span>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="app-panel-direction" d="m16 9-3 3 3 3"/></svg>
         </button>
 
-        <div class="app-context">
-            <strong>{{ $contextTitle }}</strong>
-        </div>
     </div>
 
     <div class="app-topbar-right">
@@ -302,14 +300,4 @@
         @endif
     </div>
 
-    @if ($showModuleContext && ($pageTitle !== '' || $pageSubtitle !== ''))
-        <div class="app-topbar-focus">
-            @if ($pageTitle !== '')
-                <h1>{{ $pageTitle }}</h1>
-            @endif
-            @if ($pageSubtitle !== '' && $normalizeHeading($pageSubtitle) !== $normalizeHeading($pageTitle))
-                <p>{{ $pageSubtitle }}</p>
-            @endif
-        </div>
-    @endif
 </header>

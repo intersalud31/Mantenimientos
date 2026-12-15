@@ -27,6 +27,12 @@
         body.sgi .sgi-row {border-top:1px solid #e2e8f0;padding-top:16px;margin-top:16px}
         body.sgi .sgi-note-text {white-space:pre-wrap;overflow-wrap:anywhere;max-width:80ch}
         body.sgi .sgi-note-preview {max-width:28ch;white-space:normal;overflow-wrap:anywhere}
+        body.sgi .sgi-execution-table td:nth-child(7) {min-width:14rem}
+        body.sgi .sgi-execution-table td:nth-child(8) {min-width:9rem}
+        body.sgi .sgi-execution-table td:last-child {min-width:5rem;white-space:nowrap}
+        body.sgi .sgi-asset-search .users-toolbar {align-items:center;margin-bottom:16px}
+        body.sgi .sgi-asset-search .panel-live-search-field {gap:0}
+        body.sgi .sgi-asset-search .panel-live-search-field > span {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
         @media(max-width:640px){body.sgi .card{padding:16px;border-radius:18px}}
     </style>
 </head>

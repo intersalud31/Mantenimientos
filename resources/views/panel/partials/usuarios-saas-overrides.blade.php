@@ -341,6 +341,7 @@
     }
 
     body.dashboard-modern .user-modal-shell {
+        box-sizing: border-box;
         position: fixed;
         inset: 0;
         z-index: 100;
@@ -353,10 +354,12 @@
 
     body.dashboard-modern .user-modal-panel,
     body.dashboard-modern .user-modal-dialog {
+        box-sizing: border-box;
         position: relative;
         z-index: 1;
         width: min(100%, 920px);
         max-height: calc(100vh - 48px);
+        max-height: calc(100dvh - 48px);
         overflow: auto;
         background: #fff;
         border: 1px solid #dfe7f2;

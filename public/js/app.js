@@ -21,16 +21,32 @@ document.addEventListener('DOMContentLoaded', function () {
   var appModuleGroups = Array.from(document.querySelectorAll('[data-app-module-group]'));
   if (appSidebar && appSidebarToggle) {
     var desktopQuery = window.matchMedia('(min-width: 981px)');
+    var desktopCollapsed = false;
+    try {
+      desktopCollapsed = sessionStorage.getItem('app-sidebar-collapsed') === '1';
+    } catch (_) {}
+    var syncControl = function syncControl() {
+      var open = desktopQuery.matches ? !desktopCollapsed : document.body.classList.contains('app-sidebar-mobile-open');
+      appSidebarToggle.setAttribute('aria-expanded', String(open));
+      var label = open ? 'Contraer panel lateral' : 'Expandir panel lateral';
+      appSidebarToggle.setAttribute('aria-label', label);
+      appSidebarToggle.title = label;
+      appSidebar.inert = !open;
+    };
     var setMobileOpen = function setMobileOpen(open) {
       document.body.classList.toggle('app-sidebar-mobile-open', open);
-      appSidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      syncControl();
       if (appSidebarBackdrop) {
         appSidebarBackdrop.hidden = !open;
       }
     };
     var setDesktopCollapsed = function setDesktopCollapsed(collapsed) {
+      desktopCollapsed = collapsed;
+      try {
+        sessionStorage.setItem('app-sidebar-collapsed', collapsed ? '1' : '0');
+      } catch (_) {}
       document.body.classList.toggle('app-sidebar-collapsed', collapsed);
-      appSidebarToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      syncControl();
     };
     var closeMobileSidebar = function closeMobileSidebar() {
       return setMobileOpen(false);
@@ -145,9 +161,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     var syncResponsiveSidebar = function syncResponsiveSidebar() {
       closeMobileSidebar();
-      if (!desktopQuery.matches) {
-        document.body.classList.remove('app-sidebar-collapsed');
-      }
+      document.body.classList.toggle('app-sidebar-collapsed', desktopQuery.matches && desktopCollapsed);
+      syncControl();
     };
     if (typeof desktopQuery.addEventListener === 'function') {
       desktopQuery.addEventListener('change', syncResponsiveSidebar);
@@ -155,7 +170,8 @@ document.addEventListener('DOMContentLoaded', function () {
       desktopQuery.addListener(syncResponsiveSidebar);
     }
     setMobileOpen(false);
-    setDesktopCollapsed(document.body.classList.contains('app-sidebar-collapsed'));
+    document.body.classList.toggle('app-sidebar-collapsed', desktopQuery.matches && desktopCollapsed);
+    syncControl();
   }
   var topbar = document.querySelector('[data-topbar]');
   if (topbar) {
@@ -1621,9 +1637,9 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 		// undefined = chunk not loaded, null = chunk preloaded/prefetched
 /******/ 		// [resolve, reject, Promise] = chunk loading, 0 = chunk loaded
 /******/ 		var installedChunks = {
-/******/ 			"/js/app": 0,
-/******/ 			"css/typography": 0,
-/******/ 			"css/app": 0
+/******/ 			"/public/js/app": 0,
+/******/ 			"public/css/typography": 0,
+/******/ 			"public/css/app": 0
 /******/ 		};
 /******/ 		
 /******/ 		// no chunk on demand loading
@@ -1673,9 +1689,9 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module depends on other loaded chunks and execution need to be delayed
-/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/js/app.js")))
-/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/app.css")))
-/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/typography.css")))
+/******/ 	__webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/js/app.js")))
+/******/ 	__webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/css/app.css")))
+/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/css/typography.css")))
 /******/ 	__webpack_exports__ = __webpack_require__.O(__webpack_exports__);
 /******/ 	
 /******/ })()

@@ -9,10 +9,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (appSidebar && appSidebarToggle) {
         const desktopQuery = window.matchMedia('(min-width: 981px)');
+        let desktopCollapsed = false;
+        try { desktopCollapsed = sessionStorage.getItem('app-sidebar-collapsed') === '1'; } catch (_) {}
+        const syncControl = () => {
+            const open = desktopQuery.matches ? !desktopCollapsed : document.body.classList.contains('app-sidebar-mobile-open');
+            appSidebarToggle.setAttribute('aria-expanded', String(open));
+            const label = open ? 'Contraer panel lateral' : 'Expandir panel lateral';
+            appSidebarToggle.setAttribute('aria-label', label);
+            appSidebarToggle.title = label;
+            appSidebar.inert = !open;
+        };
 
         const setMobileOpen = (open) => {
             document.body.classList.toggle('app-sidebar-mobile-open', open);
-            appSidebarToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            syncControl();
 
             if (appSidebarBackdrop) {
                 appSidebarBackdrop.hidden = !open;
@@ -20,8 +30,10 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const setDesktopCollapsed = (collapsed) => {
+            desktopCollapsed = collapsed;
+            try { sessionStorage.setItem('app-sidebar-collapsed', collapsed ? '1' : '0'); } catch (_) {}
             document.body.classList.toggle('app-sidebar-collapsed', collapsed);
-            appSidebarToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            syncControl();
         };
 
         const closeMobileSidebar = () => setMobileOpen(false);
@@ -144,9 +156,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const syncResponsiveSidebar = () => {
             closeMobileSidebar();
-            if (!desktopQuery.matches) {
-                document.body.classList.remove('app-sidebar-collapsed');
-            }
+            document.body.classList.toggle('app-sidebar-collapsed', desktopQuery.matches && desktopCollapsed);
+            syncControl();
         };
 
         if (typeof desktopQuery.addEventListener === 'function') {
@@ -156,7 +167,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         setMobileOpen(false);
-        setDesktopCollapsed(document.body.classList.contains('app-sidebar-collapsed'));
+        document.body.classList.toggle('app-sidebar-collapsed', desktopQuery.matches && desktopCollapsed);
+        syncControl();
     }
 
     const topbar = document.querySelector('[data-topbar]');

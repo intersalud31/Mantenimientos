@@ -33,15 +33,13 @@
     body.dashboard-modern .app-sidebar .app-sidebar-user { border: 0; background: transparent; box-shadow: none; }
     body.dashboard-modern .app-module-panel[hidden],
     body.dashboard-modern .app-module-panel [hidden] { display: none !important; }
-    body.dashboard-modern.app-sidebar-collapsed .app-sidebar { width: 210px; align-items: stretch; }
-    body.dashboard-modern.app-sidebar-collapsed .app-module-label,
-    body.dashboard-modern.app-sidebar-collapsed .app-nav-label { display: block !important; }
-    body.dashboard-modern.app-sidebar-collapsed .app-nav-root-list { display: grid !important; }
-    body.dashboard-modern.app-sidebar-collapsed .app-module-panel:not([hidden]) { display: block !important; }
-    body.dashboard-modern.app-sidebar-collapsed .app-nav-panel:not([hidden]) { display: grid !important; }
-    body.dashboard-modern.app-sidebar-collapsed .app-module-trigger,
-    body.dashboard-modern.app-sidebar-collapsed .app-nav-group-trigger,
-    body.dashboard-modern.app-sidebar-collapsed .app-nav-link { justify-content: flex-start; padding: 9px 11px; }
-    body.dashboard-modern.app-sidebar-collapsed .app-module-trigger { align-items: flex-start; }
-    body.dashboard-modern.app-sidebar-collapsed .app-sidebar-nav .app-nav-panel:not([hidden]) { display: grid !important; }
+    @media (min-width:981px) {
+        body.dashboard-modern.app-sidebar-collapsed { --app-sidebar-width:0px; }
+        body.dashboard-modern.app-sidebar-collapsed .app-sidebar { visibility:hidden; transform:translateX(-100%); pointer-events:none; }
+    }
+    body.dashboard-modern .app-sidebar-toggle { min-width:44px; min-height:44px; color:#1e40af; }
+    body.dashboard-modern .app-sidebar-toggle:hover { background:#eff6ff; }
+    body.dashboard-modern .app-sidebar-toggle:focus-visible { outline:2px solid #2563eb; outline-offset:3px; }
+    .app-sidebar-toggle[aria-expanded="false"] .app-panel-direction { transform:rotate(180deg); transform-origin:15px 12px; }
+    @media (prefers-reduced-motion:reduce) { body.dashboard-modern .app-sidebar, body.dashboard-modern .app-topbar { transition:none!important; } }
 </style>

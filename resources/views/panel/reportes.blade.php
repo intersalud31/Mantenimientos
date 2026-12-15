@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard</title>
+    <title>Resumen de mantenimientos</title>
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
     @include('panel.partials.reportes-styles')
@@ -13,7 +13,7 @@
         'activeRoute' => 'panel.reportes',
         'periodoConsulta' => $periodoConsulta ?? null,
         'brand' => 'Mantenimientos TI',
-        'subbrand' => 'Dashboard administrativo',
+        'subbrand' => 'Resumen de mantenimientos TI',
         'showSearch' => false,
         'showModuleContext' => false,
     ])
@@ -26,7 +26,7 @@
         $periodoVisible = trim($faseNombre . ' de ' . $anioResumen);
         $cumplimiento = (int) ($resumenSemestral['indice_cumplimiento'] ?? 0);
         $cumplimientoVisual = max(0, min(100, $cumplimiento));
-        $formatearFecha = static function (?string $valor): string {
+        $formatearFecha = static function (?string $valor, string $formato = 'j M Y'): string {
             $valor = trim((string) $valor);
 
             if ($valor === '') {
@@ -34,15 +34,15 @@
             }
 
             try {
-                return str_replace('.', '', \Illuminate\Support\Carbon::parse($valor)->locale('es')->translatedFormat('j M Y'));
+                return str_replace('.', '', \Illuminate\Support\Carbon::parse($valor)->locale('es')->translatedFormat($formato));
             } catch (\Throwable) {
                 return $valor;
             }
         };
-        $inicioVisible = $formatearFecha($resumenSemestral['inicio'] ?? '');
-        $finVisible = $formatearFecha($resumenSemestral['fin'] ?? '');
+        $inicioVisible = $formatearFecha($resumenSemestral['inicio'] ?? '', 'j \d\e F');
+        $finVisible = $formatearFecha($resumenSemestral['fin'] ?? '', 'j \d\e F \d\e Y');
         $rangoVisible = $inicioVisible !== 'Sin fecha' && $finVisible !== 'Sin fecha'
-            ? $inicioVisible . ' a ' . $finVisible
+            ? $inicioVisible . ' al ' . $finVisible
             : trim($inicioVisible . ' ' . $finVisible);
         $formatearNumero = static function ($valor): string {
             return number_format((int) $valor, 0, ',', '.');
@@ -63,28 +63,28 @@
                 'value' => (int) ($resumenSemestral['total_realizados'] ?? 0),
                 'href' => route('panel.hechos', $periodoQuery),
                 'color' => '#059669',
-                'description' => 'Mantenimientos completados dentro del semestre consultado.',
+                'description' => 'Equipos con mantenimiento realizado durante el semestre.',
             ],
             [
                 'label' => 'Programados',
                 'value' => (int) ($resumenSemestral['total_programados'] ?? 0),
                 'href' => route('panel.programados', $periodoQuery),
                 'color' => '#2563eb',
-                'description' => 'Mantenimientos ya agendados y aún vigentes.',
+                'description' => 'Equipos con fecha de mantenimiento asignada.',
             ],
             [
                 'label' => 'Pendientes',
                 'value' => (int) ($resumenSemestral['total_pendientes'] ?? 0),
                 'href' => route('panel.reportes.pendientes', $periodoQuery),
                 'color' => '#d97706',
-                'description' => 'Mantenimientos aún sin ejecutar durante el periodo.',
+                'description' => 'Equipos cuyo mantenimiento aún debe realizarse, incluidos los programados.',
             ],
             [
-                'label' => 'No exigibles',
+                'label' => 'Equipos no exigibles',
                 'value' => (int) ($resumenSemestral['total_no_exigibles'] ?? 0),
                 'href' => route('panel.reportes.equipos-nuevos', $periodoQuery),
                 'color' => '#64748b',
-                'description' => 'Usuarios activos cuya exigencia queda fuera del semestre consultado.',
+                'description' => 'Equipos que no requieren mantenimiento en este semestre.',
             ],
         ];
         $totalDistribucion = array_sum(array_map(static fn (array $item): int => $item['value'], $graficoDistribucion));
@@ -107,20 +107,19 @@
     @endphp
 
     <main class="wrap reportes-stack">
-        <section class="module-header" aria-label="Dashboard">
+        <section class="module-header" aria-label="Resumen de mantenimientos">
             <div class="module-header-copy">
-                <h1 class="module-header-title">Dashboard</h1>
-                <p class="module-header-subtitle">Consulta el cumplimiento del periodo y la actividad operativa registrada para cada semestre.</p>
+                <h1 class="module-header-title">Resumen de mantenimientos</h1>
+                <p class="module-header-subtitle">Seguimiento semestral de los mantenimientos TI.</p>
             </div>
         </section>
 
         <div class="reportes-filter-wrap">
             <x-panel.filter-bar
                 action="{{ route('panel.reportes') }}"
-                title="Periodo de consulta"
-                subtitle="Selecciona el año y semestre para revisar el resumen semestral."
+                title="Periodo"
                 grid-class="panel-filter-grid--period"
-                submit-label="Consultar periodo"
+                submit-label="Consultar"
             >
                 <x-slot:fields>
                     <label class="panel-filter-field panel-filter-field--narrow" for="anio">
@@ -137,7 +136,7 @@
                 </x-slot:fields>
 
                 <x-slot:actions>
-                    <button class="btn secondary" type="submit">Consultar periodo</button>
+                    <button class="btn secondary" type="submit">Consultar</button>
                 </x-slot:actions>
             </x-panel.filter-bar>
         </div>
@@ -150,19 +149,15 @@
                 </div>
             </div>
 
-            <div class="reportes-compliance reportes-compliance--band" aria-label="Cumplimiento del periodo">
+            <div class="reportes-compliance reportes-compliance--band" aria-label="Cumplimiento de mantenimientos">
                 <div class="reportes-compliance-top">
                     <div>
-                        <h3 class="panel-section-title">Cumplimiento</h3>
+                        <h3 class="panel-section-title">Cumplimiento de mantenimientos</h3>
                         <div class="reportes-compliance-value">{{ $cumplimiento }}%</div>
                     </div>
                 </div>
 
-                <div class="reportes-compliance-ratio">{{ $resumenSemestral['total_realizados'] ?? 0 }} de {{ $resumenSemestral['total_base_fase'] ?? 0 }}</div>
-
-                <p class="muted reportes-compliance-note">
-                    Relación entre mantenimientos ejecutados y los equipos a gestionar considerados para el periodo.
-                </p>
+                <div class="reportes-compliance-ratio">{{ $formatearNumero($resumenSemestral['total_realizados'] ?? 0) }} de {{ $formatearNumero($resumenSemestral['total_base_fase'] ?? 0) }} equipos con mantenimiento ejecutado</div>
 
                 <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $cumplimientoVisual }}" aria-valuetext="{{ $cumplimiento }} por ciento de cumplimiento">
                     <div class="progress-bar" style="width: {{ $cumplimientoVisual }}%"></div>
@@ -177,7 +172,7 @@
                 >
                     <span>Usuarios activos</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_usuarios'] ?? 0) }}</strong>
-                    <p>Usuarios habilitados dentro del periodo consultado.</p>
+                    <p>Usuarios habilitados actualmente.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric-link"
@@ -186,16 +181,16 @@
                 >
                     <span>Equipos a gestionar</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_base_fase'] ?? 0) }}</strong>
-                    <p>Equipos activos que requieren seguimiento de mantenimiento durante el periodo.</p>
+                    <p>Equipos que requieren mantenimiento durante el semestre.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--warning reportes-metric-link"
                     href="{{ route('panel.reportes.equipos-nuevos', $periodoQuery) }}"
-                    aria-label="Ver detalle de usuarios no exigibles del periodo"
+                    aria-label="Ver equipos no exigibles del semestre"
                 >
-                    <span>No exigibles</span>
+                    <span>Equipos no exigibles</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_no_exigibles'] ?? 0) }}</strong>
-                    <p>Usuarios activos cuya exigencia de mantenimiento queda fuera del periodo consultado.</p>
+                    <p>Equipos que no requieren mantenimiento en este semestre.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--success reportes-metric-link"
@@ -204,7 +199,7 @@
                 >
                     <span>Ejecutados</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_realizados'] ?? 0) }}</strong>
-                    <p>Mantenimientos ejecutados durante el periodo.</p>
+                    <p>Equipos con mantenimiento realizado durante el semestre.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--primary reportes-metric-link"
@@ -213,7 +208,7 @@
                 >
                     <span>Programados</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_programados'] ?? 0) }}</strong>
-                    <p>Mantenimientos programados que siguen vigentes.</p>
+                    <p>Equipos con mantenimiento programado en el semestre y aún sin ejecutar.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--warning reportes-metric-link"
@@ -222,7 +217,7 @@
                 >
                     <span>Pendientes</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_pendientes'] ?? 0) }}</strong>
-                    <p>Mantenimientos aún sin ejecutar en el periodo.</p>
+                    <p>Equipos cuyo mantenimiento aún debe realizarse, incluidos los programados.</p>
                 </a>
             </div>
         </section>
@@ -230,8 +225,7 @@
         <section class="card panel-card">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <h2 class="panel-section-title">Distribución operativa del semestre</h2>
-                    <p class="muted panel-section-subtitle">Resumen de los mantenimientos según su situación durante el semestre seleccionado.</p>
+                    <h2 class="panel-section-title">Estado de los mantenimientos</h2>
                 </div>
             </div>
 
@@ -243,8 +237,8 @@
                         role="img"
                         aria-labelledby="reportes-distribution-title reportes-distribution-desc"
                     >
-                        <title id="reportes-distribution-title">Distribución del periodo</title>
-                        <desc id="reportes-distribution-desc">{{ $descripcionDistribucion !== '' ? $descripcionDistribucion : 'Sin datos para el periodo consultado.' }}</desc>
+                        <title id="reportes-distribution-title">Estado de los mantenimientos</title>
+                        <desc id="reportes-distribution-desc">{{ $descripcionDistribucion !== '' ? $descripcionDistribucion : 'Sin datos para el periodo consultado.' }} La suma incluye categorías superpuestas: pendientes incluye programados.</desc>
 
                         <circle class="reportes-distribution-track" cx="110" cy="110" r="{{ $radioDistribucion }}"></circle>
 
@@ -272,7 +266,7 @@
 
                         <circle class="reportes-distribution-hole" cx="110" cy="110" r="58"></circle>
                         <text class="reportes-distribution-total" x="110" y="108">{{ $formatearNumero($totalDistribucion) }}</text>
-                        <text class="reportes-distribution-caption" x="110" y="132">registros</text>
+                        <text class="reportes-distribution-caption" x="110" y="132">Suma de valores</text>
                     </svg>
                 </div>
 
@@ -281,7 +275,7 @@
                         <a
                             class="reportes-distribution-link"
                             href="{{ $segmento['href'] }}"
-                            aria-label="Ir al detalle de {{ mb_strtolower($segmento['label'], 'UTF-8') }} con {{ $formatearNumero($segmento['value']) }} registros"
+                            aria-label="Ir al detalle de {{ mb_strtolower($segmento['label'], 'UTF-8') }} con {{ $formatearNumero($segmento['value']) }} equipos"
                         >
                             <span class="reportes-distribution-swatch" style="--swatch-color: {{ $segmento['color'] }}"></span>
                             <span class="reportes-distribution-copy">
@@ -299,7 +293,7 @@
             <div class="panel-card-header">
                 <div class="panel-title-block">
                     <h2 class="panel-section-title">Actividad reciente</h2>
-                    <p class="muted panel-section-subtitle">Últimos movimientos registrados para el periodo consultado.</p>
+                    <p class="muted panel-section-subtitle">Últimas programaciones y ejecuciones del semestre</p>
                 </div>
             </div>
 
@@ -308,8 +302,8 @@
                     <table class="panel-table reportes-activity-table" aria-label="Actividad reciente del periodo consultado">
                         <thead>
                             <tr>
-                                <th>Tipo</th>
-                                <th>Nombre</th>
+                                <th>Estado</th>
+                                <th>Usuario</th>
                                 <th>Área</th>
                                 <th>Fecha</th>
                             </tr>
@@ -337,7 +331,7 @@
                         <span class="empty-state-icon" aria-hidden="true">0</span>
                         <div>
                             <strong>No hay actividad reciente</strong>
-                            <p class="muted">No existen movimientos para el periodo consultado.</p>
+                            <p class="muted">No hay programaciones ni ejecuciones para el semestre consultado.</p>
                         </div>
                     </div>
                 @endif

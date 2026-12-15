@@ -51,3 +51,41 @@ de GestionEstadoMantenimientoServiceTest. Compilacion Mix y diff revisados.
 21 paginas autenticadas HTTP 200 sin etiquetas retiradas; ocho pantallas revisadas
 en navegador a 1440/390 px, con fuente consistente y sin desbordamiento de pagina.
 La comparacion de las 35 tablas tras las consultas no detecto cambios de datos.
+
+
+## Corrección del control lateral (14/12/2026)
+
+Se retiraron las reglas de module-switch que forzaban 210 px cuando el layout
+reservaba 76 px y que mostraban opciones en el estado contraído. En escritorio,
+el estado contraído oculta el panel y libera la columna completa; el control
+permanece en la barra superior. El estado de escritorio se conserva en sessionStorage
+entre páginas y tamaños de ventana; el estado móvil es independiente.
+El panel oculto es inert y el botón sincroniza aria-expanded, etiqueta y tooltip.
+Se reutilizan botón nativo, SVG, componentes y estilos compartidos. La barra
+superior no repite títulos ni subtítulos de los contenidos.
+
+Validación: Mix compiló correctamente con el lockfile existente. Comprobación
+Chromium sobre render del componente habitual, sin escrituras de datos: seis
+alternancias a 1440 y 390 px, ausencia de overflow, activación con Espacio,
+conservación de un filtro y ausencia de títulos en topbar. No se ejecutó una
+suite SQL ni se certificó cada pantalla autenticada de la aplicaci?n.
+
+Referencias: https://www.nngroup.com/articles/vertical-nav/,
+https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/ y
+https://www.w3.org/TR/WCAG22/ (teclado, foco y nombre/estado del control).
+
+
+## Ritmo del contenido TI/SGI
+
+`content-presentation.blade.php`, incluido por el shell compartido, define
+separación de 20 px (16 en móvil), relleno de tarjetas, títulos principales,
+subtítulos, títulos de secci?n, campos y celdas. Se respeta la tipografía y los
+componentes existentes. Los contenedores flex de reportes y ficha de equipo
+usan gap sin duplicarlo con márgenes. Las métricas conservan su escala propia.
+Las reglas importantes de encabezados legacy exigieron una prioridad explícita
+para que TI y SGI tengan la misma jerarquía. El estado vacío de SGI no ocupa espacio.
+
+Validación de presentación sobre las vistas reales renderizadas en lectura:
+ficha de asignaciones TI y cronograma SGI a 1440/390 px, assets habituales,
+encabezados únicos, navegación y ausencia de overflow de página. Capturas revisadas.
+No se realizaron envíos de formularios ni escrituras en la base habitual.

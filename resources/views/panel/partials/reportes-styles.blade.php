@@ -1,4 +1,7 @@
     <style>
+        body.dashboard-modern main.reportes-stack > .module-header { margin-bottom: 0 !important; }
+        body.dashboard-modern main.reportes-stack .module-header-title { margin-bottom: 0 !important; }
+        body.dashboard-modern main.reportes-stack > .module-header + .reportes-filter-wrap { margin-top: -12px; }
         body.dashboard-modern .reportes-stack {
             display: flex;
             flex-direction: column;
@@ -17,7 +20,8 @@
         }
 
         body.dashboard-modern .reportes-filter-wrap .panel-filter-grid {
-            grid-template-columns: minmax(0, 1fr) minmax(220px, .82fr) auto auto;
+            grid-template-columns: minmax(120px, 160px) minmax(200px, 220px) max-content !important;
+            justify-content: start;
             gap: 14px 16px;
             align-items: end;
         }
@@ -25,12 +29,28 @@
         body.dashboard-modern .reportes-filter-wrap .panel-filter-actions {
             display: flex;
             flex-wrap: wrap;
-            justify-content: flex-end;
+            justify-content: flex-start;
             align-items: end;
             gap: 10px;
             align-self: end;
-            padding-bottom: 2px;
+            padding: 0;
         }
+
+        body.dashboard-modern .reportes-filter-wrap .panel-filter-field--narrow {
+            width: 100%;
+            max-width: none;
+            margin: 0;
+            text-align: left;
+        }
+
+        body.dashboard-modern .reportes-filter-wrap .panel-filter-field input,
+        body.dashboard-modern .reportes-filter-wrap .panel-filter-field select,
+        body.dashboard-modern .reportes-filter-wrap .panel-filter-actions .btn {
+            height: 42px;
+            min-height: 42px !important;
+            box-sizing: border-box;
+        }
+        body.dashboard-modern .reportes-filter-wrap .panel-filter-field select { max-width: none; width: 100%; }
 
         body.dashboard-modern .reportes-summary-text {
             margin: 0;
@@ -339,6 +359,7 @@
         }
 
         @media (max-width: 760px) {
+            body.dashboard-modern .reportes-filter-wrap .panel-filter-grid { grid-template-columns: 1fr !important; }
             body.dashboard-modern .reportes-filter-wrap .panel-filter-grid,
             body.dashboard-modern .reportes-metrics {
                 grid-template-columns: 1fr;
