@@ -61,6 +61,7 @@
             'icon' => 'CF',
             'items' => [
                 ['label' => 'T&eacute;cnicos activos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TA'],
+                ['label'=>'Activación de equipos','route'=>'panel.configuracion.equipos','icon'=>'laptop','permission'=>'manage-equipment-state'],
                 ['label' => 'Gestionar estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE'],
             ],
         ],
@@ -171,7 +172,7 @@
 
                         <div class="app-nav-panel" id="{{ $menuId }}" data-app-nav-panel @if(!$menuActive) hidden @endif>
                             @foreach ($entry['items'] as $item)
-                                @if (!empty($item['route']) && Route::has($item['route']))
+                                @if (!empty($item['route']) && Route::has($item['route']) && (empty($item['permission']) || \Illuminate\Support\Facades\Gate::allows($item['permission'])))
                                     <a
                                         href="{{ $periodoQuery !== [] ? route($item['route'], $periodoQuery) : route($item['route']) }}"
                                         class="app-nav-link {{ $currentRoute === $item['route'] ? 'app-nav-link--active' : '' }}"

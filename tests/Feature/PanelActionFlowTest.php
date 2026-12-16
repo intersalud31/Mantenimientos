@@ -894,7 +894,7 @@ class PanelActionFlowTest extends TestCase
         $repo = Mockery::mock(UsuarioRepository::class);
         $repo->shouldReceive('crearUsuario')
             ->once()
-            ->with('Usuario Nuevo', 555, 'SER-001', 3, 'nuevo', null)
+            ->with('Usuario Nuevo', 555, 'SER-001', 3, 'nuevo', null, '2025-01-15')
             ->andReturn(['ok' => true, 'mensaje' => 'Usuario creado correctamente.']);
         $repo->shouldReceive('obtenerPorId')
             ->once()
@@ -910,11 +910,7 @@ class PanelActionFlowTest extends TestCase
             ->andReturn(true);
         $repo->shouldReceive('actualizarUsuario')
             ->once()
-            ->with(41, 'Usuario Editado', 556, 'SER-002', 3, 'normal', null, false, false)
-            ->andReturn(true);
-        $repo->shouldReceive('cambiarEstadoUsuario')
-            ->once()
-            ->with(41, false)
+            ->with(41, 'Usuario Editado', 556, 'SER-002', 3, 'normal', null, false, false, null, false)
             ->andReturn(true);
         $repo->shouldReceive('eliminarUsuarioSeguro')
             ->once()
@@ -925,6 +921,7 @@ class PanelActionFlowTest extends TestCase
 
         $crear = $this->post(route('panel.usuarios.crear'), [
             'nombre' => 'Usuario Nuevo',
+            'fecha_adquisicion' => '2025-01-15',
             'codigo_activo' => 555,
             'serial_equipo' => 'SER-001',
             'area_id' => 3,
@@ -957,20 +954,7 @@ class PanelActionFlowTest extends TestCase
             'area_id' => 3,
             'q_usuarios' => 'Usuario',
         ]));
-        $actualizar->assertSessionHas('panel_message', 'Usuario actualizado correctamente.');
-
-        $estado = $this->post(route('panel.usuarios.estado'), [
-            'usuario_id' => 41,
-            'nuevo_estado' => 0,
-            'filtro_area_id' => 3,
-            'filtro_q_usuarios' => 'Usuario',
-        ]);
-
-        $estado->assertRedirect(route('panel.usuarios', [
-            'area_id' => 3,
-            'q_usuarios' => 'Usuario',
-        ]));
-        $estado->assertSessionHas('panel_message', 'Estado de usuario actualizado.');
+        $actualizar->assertSessionHas('panel_message', 'Registro del computador actualizado correctamente.');
 
         $eliminar = $this->post(route('panel.usuarios.eliminar'), [
             'usuario_id' => 41,
@@ -1006,8 +990,8 @@ class PanelActionFlowTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('data-panel-action-menu', false);
-        $response->assertSee('Editar registro del computador', false);
-        $response->assertSee('Desactivar computador', false);
+        $response->assertSee('Editar equipo', false);
+        $response->assertDontSee('Desactivar computador', false);
         $response->assertDontSee('Eliminar usuario', false);
         $response->assertDontSee('data-user-actions-trigger', false);
     }
@@ -1044,7 +1028,8 @@ class PanelActionFlowTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('>Origen<', false);
+        $response->assertSee('>Antigüedad del equipo<', false);
+        $response->assertSee('Antigüedad no registrada');
         $response->assertSee('>Inventario base<', false);
         $response->assertSee('>Adquisición posterior<', false);
         $response->assertSee('value="normal"', false);
@@ -1199,6 +1184,7 @@ class PanelActionFlowTest extends TestCase
 
         $response = $this->post(route('panel.usuarios.crear'), [
             'nombre' => 'Usuario Serial Crear',
+            'fecha_adquisicion' => '2025-01-15',
             'codigo_activo' => 991246,
             'serial_equipo' => '  Rbn0Cx02D8Z9642  ',
             'tipo_equipo' => 'nuevo',

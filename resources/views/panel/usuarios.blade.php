@@ -86,10 +86,10 @@
                 $fechaMantenimientoEditar
             );
             $etiquetaFechaCrear = $tipoEquipoCrear === 'nuevo'
-                ? 'Fecha de compra'
+                ? 'Fecha base del primer mantenimiento'
                 : 'Fecha de &uacute;ltimo mantenimiento';
             $etiquetaFechaEditar = $tipoEquipoEditar === 'nuevo'
-                ? 'Fecha de compra'
+                ? 'Fecha base del primer mantenimiento'
                 : 'Fecha de &uacute;ltimo mantenimiento';
             $formatearFechaControl = static function (?string $valor): string {
                 $valor = trim((string) $valor);
@@ -138,6 +138,13 @@
                 loading-label="Buscando..."
             >
                 <x-slot:hidden>
+                    <label class="panel-filter-field" for="assignment-filter"><span>Asignación</span>
+                        <select id="assignment-filter" name="asignacion" data-panel-filter-live-field>
+                            <option value="">Todos</option>
+                            <option value="asignado" @selected(($asignacionFiltro ?? '')==='asignado')>Asignados</option>
+                            <option value="disponible" @selected(($asignacionFiltro ?? '')==='disponible')>Disponibles</option>
+                        </select>
+                    </label>
                     @if ($estadoUsuarioFiltro !== null)
                         <input type="hidden" name="estado_usuario" value="{{ $estadoUsuarioFiltro }}">
                     @endif
@@ -188,7 +195,7 @@
                             @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
                         <label class="field-wide">
-                            <span>Origen del activo</span>
+                            <span>Regla de mantenimiento</span>
                             <select id="tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                 @foreach ($origenEquipoOptions as $origenEquipoOption)
                                     <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', 'normal') === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>
@@ -196,12 +203,18 @@
                             </select>
                             @error('tipo_equipo')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
+                        <label class="field-wide">
+                            <span>Fecha de adquisición</span>
+                            <input type="date" name="fecha_adquisicion" value="{{ old('fecha_adquisicion') }}" aria-describedby="adquisicion-ayuda" max="{{ now('America/Bogota')->format('Y-m-d') }}">
+                            <span id="adquisicion-ayuda" class="muted">Obligatoria para registrar una adquisición posterior. En inventario base puede quedar sin registrar.</span>
+                            @error('fecha_adquisicion')<span class="field-error">{{ $message }}</span>@enderror
+                        </label>
                         <div class="field-wide user-maintenance-base-field maintenance-date-field" data-user-last-maintenance-field data-maintenance-date-field aria-hidden="false">
                             <label
                                 for="fecha_ultimo_mantenimiento_base_crear"
                                 data-user-last-maintenance-label
                                 data-label-normal="Fecha de &uacute;ltimo mantenimiento"
-                                data-label-nuevo="Fecha de compra"
+                                data-label-nuevo="Fecha base del primer mantenimiento"
                             >{!! $etiquetaFechaCrear !!}</label>
                             <input
                                 type="hidden"
@@ -315,7 +328,7 @@
                                 @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
                             <label class="field-wide">
-                                <span>Origen del activo</span>
+                                <span>Regla de mantenimiento</span>
                                 <select id="editar_tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                     @foreach ($origenEquipoOptions as $origenEquipoOption)
                                         <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', $usuarioEdicion['tipo_equipo']) === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>
@@ -323,12 +336,21 @@
                                 </select>
                                 @error('tipo_equipo')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
+                            <label class="field-wide">
+                                <span>Fecha de adquisición</span>
+                                <input type="date" name="fecha_adquisicion" value="{{ old('fecha_adquisicion', $usuarioEdicion['fecha_adquisicion'] ?? '') }}" max="{{ now('America/Bogota')->format('Y-m-d') }}">
+                                <span class="muted">Corregir esta fecha no cambia mantenimientos ni programaciones existentes.</span>
+                                @if (($usuarioEdicion['tipo_equipo'] ?? '') === 'nuevo' && !empty($usuarioEdicion['fecha_ultimo_mantenimiento_base']))
+                                    <span class="muted">Fecha base histórica conservada: {{ $formatearFechaControl($usuarioEdicion['fecha_ultimo_mantenimiento_base']) }}. Verifica su origen antes de registrarla como adquisición.</span>
+                                @endif
+                                @error('fecha_adquisicion')<span class="field-error">{{ $message }}</span>@enderror
+                            </label>
                             <div class="field-wide user-maintenance-base-field maintenance-date-field" data-user-last-maintenance-field data-maintenance-date-field>
                                 <label
                                     for="fecha_ultimo_mantenimiento_base_editar"
                                     data-user-last-maintenance-label
                                     data-label-normal="Fecha de &uacute;ltimo mantenimiento"
-                                    data-label-nuevo="Fecha de compra"
+                                    data-label-nuevo="Fecha base del primer mantenimiento"
                                 >{!! $etiquetaFechaEditar !!}</label>
                                 <input
                                     type="hidden"

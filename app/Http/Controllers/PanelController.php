@@ -584,6 +584,7 @@ class PanelController extends Controller
 
     public function usuarios(Request $request, UsuarioRepository $repo, OrigenEquipoPresenter $origenEquipoPresenter): View
     {
+        $asignacion = $request->validate(['asignacion'=>['nullable','in:asignado,disponible']])['asignacion'] ?? null;
         $busqueda = trim((string) $request->query('q_usuarios', ''));
         $estadoUsuarioFiltro = $request->query('estado_usuario');
         $estadoUsuario = in_array((string) $estadoUsuarioFiltro, ['0', '1'], true)
@@ -594,7 +595,8 @@ class PanelController extends Controller
 
         return view('panel.usuarios', [
             'usuario' => session('usuario_autenticado'),
-            'usuarios' => $repo->listarTodos($busqueda, $estadoUsuario),
+            'usuarios' => $asignacion ? $repo->listarTodos($busqueda, $estadoUsuario, $asignacion) : $repo->listarTodos($busqueda, $estadoUsuario),
+            'asignacionFiltro' => $asignacion,
             'areas' => $repo->listarAreasActivas(),
             'busqueda' => $busqueda,
             'estadoUsuarioFiltro' => $estadoUsuario,
@@ -615,6 +617,7 @@ class PanelController extends Controller
             'area_id' => ['nullable', 'integer', 'min:1'],
             'tipo_equipo' => ['required', 'in:normal,nuevo'],
             'fecha_ultimo_mantenimiento_base' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_adquisicion' => ['required_if:tipo_equipo,nuevo', 'nullable', 'date_format:Y-m-d', 'before_or_equal:'.now('America/Bogota')->format('Y-m-d')],
             'filtro_area_id' => ['nullable', 'integer', 'min:0'],
             'filtro_q_usuarios' => ['nullable', 'string'],
             'form_context' => ['nullable', 'string'],
@@ -632,7 +635,8 @@ class PanelController extends Controller
             $data['serial_equipo'],
             !empty($data['area_id']) ? (int) $data['area_id'] : null,
             $data['tipo_equipo'],
-            $data['fecha_ultimo_mantenimiento_base'] ?? null
+            $data['tipo_equipo'] === 'normal' ? ($data['fecha_ultimo_mantenimiento_base'] ?? null) : null,
+            $data['fecha_adquisicion'] ?? null
         );
 
         return $this->redirectConContexto($request, 'panel.usuarios', [
@@ -645,24 +649,31 @@ class PanelController extends Controller
         );
     }
 
+    public function administrarEquipos(Request $request, UsuarioRepository $repo): View
+    {
+        $repo->autorizarGestionEstado();
+        $v=$request->validate(['q'=>['nullable','string','max:150'],'estado_usuario'=>['nullable','in:0,1']]);
+        $estado=isset($v['estado_usuario']) ? (int)$v['estado_usuario'] : null;
+        return view('panel.equipos-administracion',[
+            'equipos'=>$repo->listarTodos($v['q'] ?? '',$estado),
+            'busqueda'=>$v['q'] ?? '', 'estadoFiltro'=>$estado,
+        ]);
+    }
+
     public function cambiarEstadoUsuario(Request $request, UsuarioRepository $repo): RedirectResponse
     {
-        $data = $request->validate([
-            'usuario_id' => ['required', 'integer', 'min:1'],
-            'nuevo_estado' => ['required', 'in:0,1'],
-            'filtro_area_id' => ['nullable', 'integer', 'min:0'],
-            'filtro_q_usuarios' => ['nullable', 'string'],
+        $repo->autorizarGestionEstado();
+        $data=$request->validate([
+            'usuario_id'=>['required','integer','min:1'],
+            'nuevo_estado'=>['required','in:0,1'],
+            'estado_esperado'=>['required','in:0,1'],
+            'confirmar_estado'=>['accepted'],
+            'q'=>['nullable','string','max:150'],
+            'estado_usuario'=>['nullable','in:0,1'],
         ]);
-
-        $ok = $repo->cambiarEstadoUsuario((int) $data['usuario_id'], (string) $data['nuevo_estado'] === '1');
-
-        return $this->redirectConContexto($request, 'panel.usuarios', [
-            'area_id' => (int) ($data['filtro_area_id'] ?? 0),
-            'q_usuarios' => (string) ($data['filtro_q_usuarios'] ?? ''),
-        ])->with(
-            $ok ? 'panel_message' : 'panel_error',
-            $ok ? 'Estado del computador actualizado.' : 'No se pudo cambiar el estado del computador.'
-        );
+        $repo->cambiarEstadoUsuario((int)$data['usuario_id'],(int)$data['nuevo_estado']===1,(int)$data['estado_esperado']);
+        return redirect()->route('panel.configuracion.equipos',$request->only('q','estado_usuario'))
+            ->with('panel_message','Estado del equipo actualizado correctamente.');
     }
 
     public function actualizarUsuario(Request $request, UsuarioRepository $repo): RedirectResponse
@@ -675,6 +686,7 @@ class PanelController extends Controller
             'area_id' => ['nullable', 'integer', 'min:1'],
             'tipo_equipo' => ['required', 'in:normal,nuevo'],
             'fecha_ultimo_mantenimiento_base' => ['nullable', 'date_format:Y-m-d'],
+            'fecha_adquisicion' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.now('America/Bogota')->format('Y-m-d')],
             'filtro_area_id' => ['nullable', 'integer', 'min:0'],
             'filtro_q_usuarios' => ['nullable', 'string'],
             'editar_usuario_id' => ['nullable', 'integer', 'min:0'],
@@ -694,7 +706,7 @@ class PanelController extends Controller
             ? $fechaBaseEnviada
             : $fechaMostradaAntesDeEditar;
         $fechaBaseCambioReal = $fechaBaseFueEnviada && $fechaBaseEnviada !== $fechaMostradaAntesDeEditar;
-        $actualizarFechaBase = $fechaBaseCambioReal;
+        $actualizarFechaBase = $fechaBaseCambioReal && $data['tipo_equipo'] === 'normal';
 
         if (
             ($data['tipo_equipo'] ?? 'normal') === 'normal'
@@ -716,7 +728,9 @@ class PanelController extends Controller
             $data['tipo_equipo'],
             $data['fecha_ultimo_mantenimiento_base'] ?? null,
             $actualizarFechaBase,
-            $fechaBaseCambioReal
+            $fechaBaseCambioReal,
+            $data['fecha_adquisicion'] ?? null,
+            $request->has('fecha_adquisicion')
         );
 
         return $this->redirectConContexto($request, 'panel.usuarios', [

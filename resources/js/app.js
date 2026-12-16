@@ -1142,11 +1142,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const syncFieldState = () => {
                 const isNew = typeSelect.value === 'nuevo';
-                field.hidden = false;
-                field.setAttribute('aria-hidden', 'false');
-                dateInput.disabled = false;
+                field.hidden = isNew;
+                field.setAttribute('aria-hidden', String(isNew));
+                dateInput.disabled = isNew;
                 fieldLabel.innerHTML = isNew
-                    ? fieldLabel.dataset.labelNuevo || 'Fecha de compra'
+                    ? fieldLabel.dataset.labelNuevo || 'Fecha base del primer mantenimiento'
                     : fieldLabel.dataset.labelNormal || 'Fecha de último mantenimiento';
             };
 

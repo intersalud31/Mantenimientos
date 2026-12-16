@@ -105,7 +105,7 @@ final class EquipoAsignacionTest extends TestCase
         self::assertSame(1,DB::table('ti_personas')->count());
         $this->save($data); // Same request is idempotent, despite stale expected fields.
         self::assertSame(1,DB::table('ti_equipo_asignaciones')->count());
-        $this->get(route('panel.equipo.asignaciones',$this->equipment))->assertOk()->assertSee('nueva@example.test')->assertSee('Registrar nueva persona')->assertSee('Resumen de entrega');
+        $this->get(route('panel.equipo.asignaciones',$this->equipment))->assertOk()->assertSee('nueva@example.test')->assertSee('Registrar nueva persona')->assertSee('Busca por nombre o correo corporativo')->assertSee('data-recipient-mode', false);
     }
 
     public function test_existing_person_can_receive_multiple_computers(): void

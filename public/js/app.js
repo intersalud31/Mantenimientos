@@ -1031,10 +1031,10 @@ document.addEventListener('DOMContentLoaded', function () {
       };
       var syncFieldState = function syncFieldState() {
         var isNew = typeSelect.value === 'nuevo';
-        field.hidden = false;
-        field.setAttribute('aria-hidden', 'false');
-        dateInput.disabled = false;
-        fieldLabel.innerHTML = isNew ? fieldLabel.dataset.labelNuevo || 'Fecha de compra' : fieldLabel.dataset.labelNormal || 'Fecha de último mantenimiento';
+        field.hidden = isNew;
+        field.setAttribute('aria-hidden', String(isNew));
+        dateInput.disabled = isNew;
+        fieldLabel.innerHTML = isNew ? fieldLabel.dataset.labelNuevo || 'Fecha base del primer mantenimiento' : fieldLabel.dataset.labelNormal || 'Fecha de último mantenimiento';
       };
       if (nativeDateInput) {
         nativeDateInput.value = String(dateInput.value || nativeDateInput.value || '').trim();

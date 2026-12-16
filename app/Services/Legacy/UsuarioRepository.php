@@ -3,6 +3,7 @@
 namespace App\Services\Legacy;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class UsuarioRepository
 {
@@ -14,7 +15,7 @@ class UsuarioRepository
     ) {
     }
 
-    public function listarTodos(?string $busqueda = '', ?int $estadoUsuario = null): array
+    public function listarTodos(?string $busqueda = '', ?int $estadoUsuario = null, ?string $asignacion = null): array
     {
         $query = DB::table('usuarios as u')
             ->leftJoin('areas as a', 'a.id', '=', 'u.area_id')
@@ -25,12 +26,23 @@ class UsuarioRepository
                 'u.serial_equipo',
                 'u.tipo_equipo',
                 'u.fecha_ultimo_mantenimiento_base',
+                'u.fecha_adquisicion',
+                'u.antiguedad_declarada',
                 'u.area_id',
                 'u.estado_usuario',
                 DB::raw("COALESCE(a.nombre, 'SIN AREA') AS area_nombre"),
             ])
             ->orderBy('area_nombre')
-            ->orderBy('u.nombre');
+            ->orderBy('u.nombre')
+            ->orderBy('u.id');
+
+        $custodyReady = Schema::hasTable('ti_equipo_custodias');
+        $availableSql = $custodyReady
+            ? 'EXISTS (SELECT 1 FROM ti_equipo_custodias c WHERE c.equipo_id = u.id AND c.persona_id IS NULL)'
+            : '0';
+        $query->selectRaw($availableSql.' AS disponible');
+        if ($asignacion === 'disponible') $query->whereRaw($availableSql);
+        if ($asignacion === 'asignado') $query->whereRaw('NOT ('.$availableSql.')');
 
         if ($estadoUsuario === 0 || $estadoUsuario === 1) {
             $query->where('u.estado_usuario', $estadoUsuario);
@@ -86,6 +98,8 @@ class UsuarioRepository
                 'serial_equipo',
                 'tipo_equipo',
                 'fecha_ultimo_mantenimiento_base',
+                'fecha_adquisicion',
+                'antiguedad_declarada',
                 'ultima_fecha_mantenimiento',
                 'ultima_fecha_ejecucion',
                 'proxima_fecha_mantenimiento',
@@ -105,20 +119,21 @@ class UsuarioRepository
         return $usuario;
     }
 
-    public function crearUsuario(string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null): array
+    public function crearUsuario(string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null, ?string $fechaAdquisicion = null): array
     {
         $tipoEquipo = $this->normalizarTipoEquipo($tipoEquipo);
         $fechaUltimoMantenimientoBase = $this->normalizarFechaBase($fechaUltimoMantenimientoBase);
         $serialEquipo = (string) $this->serialNormalizer->normalizar($serialEquipo);
 
         try {
-            DB::transaction(function () use ($nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase): void {
+            DB::transaction(function () use ($nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $fechaAdquisicion): void {
                 $usuarioId = DB::table('usuarios')->insertGetId([
                     'nombre' => $nombre,
                     'codigo_activo' => $codigoActivo,
                     'serial_equipo' => $serialEquipo,
                     'tipo_equipo' => $tipoEquipo,
                     'fecha_ultimo_mantenimiento_base' => $fechaUltimoMantenimientoBase,
+                    'fecha_adquisicion' => $fechaAdquisicion,
                     'area_id' => $areaId,
                     'estado_usuario' => 1,
                     'created_at' => now(),
@@ -159,23 +174,45 @@ class UsuarioRepository
         return ['ok' => true, 'mensaje' => $mensaje];
     }
 
-    public function cambiarEstadoUsuario(int $usuarioId, bool $activo): bool
+    public function autorizarGestionEstado(bool $lock = false): \App\Models\User
     {
-        return DB::table('usuarios')
-            ->where('id', $usuarioId)
-            ->update([
-                'estado_usuario' => $activo ? 1 : 0,
-                'updated_at' => now(),
-            ]) > 0;
+        $id=auth()->id();
+        abort_unless($id,403);
+        $query=\App\Models\User::whereKey($id);
+        if ($lock) $query->lockForUpdate();
+        $actor=$query->first();
+        abort_unless($actor && \Illuminate\Support\Facades\Gate::forUser($actor)->allows('manage-equipment-state'),403);
+        return $actor;
     }
 
-    public function actualizarUsuario(int $usuarioId, string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null, bool $actualizarFechaBase = true, bool $priorizarFechaBase = false): bool
+    public function cambiarEstadoUsuario(int $usuarioId, bool $activo, ?int $esperado = null): bool
+    {
+        return DB::transaction(function () use ($usuarioId,$activo,$esperado): bool {
+            $actor=$this->autorizarGestionEstado(true);
+            $equipo=DB::table('usuarios')->where('id',$usuarioId)->lockForUpdate()->first();
+            abort_unless($equipo,404);
+            if ((int)$equipo->estado_usuario===(int)$activo) return true;
+            if ($esperado!==null && (int)$equipo->estado_usuario!==$esperado) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['usuario_id'=>'El estado del equipo cambi?. Actualiza la consulta antes de continuar.']);
+            }
+            abort_unless(Schema::hasTable('ti_equipo_observaciones'),503,'La bit?cora debe estar activa antes de cambiar el estado.');
+            DB::table('usuarios')->where('id',$usuarioId)->update(['estado_usuario'=>(int)$activo,'updated_at'=>now()]);
+            DB::table('ti_equipo_observaciones')->insert([
+                'equipo_id'=>$usuarioId,'autor_id'=>$actor->id,'autor_nombre'=>$actor->nombre,
+                'categoria'=>'general','comentario'=>$activo ? 'Activaci?n administrativa del equipo.' : 'Desactivaci?n administrativa del equipo.',
+                'request_id'=>(string)\Illuminate\Support\Str::uuid(),'created_at'=>now(),
+            ]);
+            return true;
+        },3);
+    }
+
+    public function actualizarUsuario(int $usuarioId, string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null, bool $actualizarFechaBase = true, bool $priorizarFechaBase = false, ?string $fechaAdquisicion = null, bool $actualizarAdquisicion = false): bool
     {
         $tipoEquipo = $this->normalizarTipoEquipo($tipoEquipo);
         $fechaUltimoMantenimientoBase = $this->normalizarFechaBase($fechaUltimoMantenimientoBase);
         $serialEquipo = (string) $this->serialNormalizer->normalizar($serialEquipo);
 
-        return DB::transaction(function () use ($usuarioId, $nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $actualizarFechaBase, $priorizarFechaBase): bool {
+        return DB::transaction(function () use ($usuarioId, $nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $actualizarFechaBase, $priorizarFechaBase, $fechaAdquisicion, $actualizarAdquisicion): bool {
             $usuarioExiste = DB::table('usuarios')
                 ->where('id', $usuarioId)
                 ->lockForUpdate()->first();
@@ -197,6 +234,10 @@ class UsuarioRepository
                 'updated_at' => now(),
             ];
 
+            if ($actualizarAdquisicion) {
+                $valores['fecha_adquisicion'] = $fechaAdquisicion;
+            }
+
             if ($actualizarFechaBase) {
                 $valores['fecha_ultimo_mantenimiento_base'] = $fechaUltimoMantenimientoBase;
             }
@@ -211,7 +252,7 @@ class UsuarioRepository
                 $historialAjustado = $this->ajustarUltimoMantenimientoReal($usuarioId, $fechaUltimoMantenimientoBase);
             }
 
-            if ($actualizado || $historialAjustado || $actualizarFechaBase) {
+            if ($historialAjustado || $actualizarFechaBase || $usuarioExiste->tipo_equipo !== $tipoEquipo) {
                 $this->resumenService->sincronizarResumenUsuario($usuarioId, null, $priorizarFechaBase);
             }
 

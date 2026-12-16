@@ -6,6 +6,10 @@
         --content-field-gap: 16px;
     }
     body.dashboard-modern main.wrap { min-width: 0; }
+    body.dashboard-modern table .table-row-number {
+        width: 3rem; min-width: 3rem; text-align: center; white-space: nowrap;
+        overflow-wrap: normal; font-variant-numeric: tabular-nums; color: #64748b;
+    }
     body.dashboard-modern main.wrap > .module-header,
     body.dashboard-modern main.wrap > .topline { margin: 0 0 var(--content-space); align-items: flex-start; gap: 16px; }
     body.dashboard-modern main.wrap .module-header .module-header-title,

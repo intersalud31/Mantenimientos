@@ -20,7 +20,9 @@
     body.dashboard-modern .equipment-notes-page textarea { width:100%; box-sizing:border-box; min-height:110px; resize:vertical; border:1px solid #dce5f2; border-radius:12px; padding:12px; font:inherit; }
     .equipment-note-fields { display:grid; gap:16px; }
     .equipment-note-category { max-width:300px; }
-    .equipment-note-actions { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px; }
+    .equipment-note-actions { display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:12px; margin-top:16px; }
+    .equipment-notes-page #note-create-title { margin-bottom:16px; }
+    .equipment-notes-page [data-equipment-notes-list] > p:first-child { margin:6px 0 16px; }
     .equipment-notes-empty { padding:24px 0; color:#64748b; }
     .equipment-notes-page [hidden] { display:none; }
     @media(max-width:640px) { .equipment-notes-page .panel-card { padding:18px; } .equipment-note-actions .btn { width:100%; } }
@@ -35,7 +37,7 @@
             <p class="module-header-subtitle">Activo {{ $equipment->codigo_activo }} · Serial {{ $equipment->serial_equipo }}</p>
             <div class="equipment-overview"><span>Responsable: <strong>{{ $equipment->nombre }}</strong></span><span>Área: {{ $equipment->area_nombre ?? 'Sin área' }}</span><span>{{ $equipment->estado_usuario ? 'Activo' : 'Inactivo' }} en el inventario</span></div>
         </div>
-        <a class="btn btn-ghost" href="{{ route('panel.usuarios', request()->only('page','area_id','q_usuarios','estado_usuario') ?: ['q_usuarios'=>$equipment->codigo_activo]) }}">Volver al listado</a>
+        <a class="btn btn-ghost" href="{{ route('panel.usuarios', request()->only('page','area_id','q_usuarios','estado_usuario','asignacion') ?: ['q_usuarios'=>$equipment->codigo_activo]) }}">Volver al listado</a>
     </section>
     @include('panel.partials.equipo-navigation')
     <div class="notice" data-note-status role="status" aria-live="polite" @if(!session('panel_message')) hidden @endif>{{ session('panel_message') }}</div>
@@ -43,21 +45,19 @@
     @if($ready)
     <section class="card panel-card" aria-labelledby="note-create-title">
         <h2 class="panel-section-title" id="note-create-title">Registrar observación</h2>
-        <p class="muted">Describe una falla, revisión o novedad. La fecha y el autor se registran automáticamente.</p>
-        <form method="post" action="{{ route('panel.equipo.observaciones.crear', ['id'=>$equipment->id] + request()->only('page','area_id','q_usuarios','estado_usuario')) }}" data-equipment-note-form>
+        <form method="post" action="{{ route('panel.equipo.observaciones.crear', ['id'=>$equipment->id] + request()->only('page','area_id','q_usuarios','estado_usuario','asignacion')) }}" data-equipment-note-form>
             @csrf
             <input type="hidden" name="request_id" value="{{ old('request_id', (string) \Illuminate\Support\Str::uuid()) }}">
             <div class="equipment-note-fields">
                 <div class="field equipment-note-category"><label for="note-category">Tipo de observación</label><select id="note-category" name="categoria">@foreach($categories as $value=>$label)<option value="{{ $value }}" @selected(old('categoria','general')===$value)>{{ $label }}</option>@endforeach</select></div>
-                <div class="field"><label for="note-comment">Comentario</label><textarea id="note-comment" name="comentario" required maxlength="3000" placeholder="Ejemplo: el equipo se apaga después de unos minutos de uso.">{{ old('comentario') }}</textarea></div>
+                <div class="field"><label for="note-comment">Descripción</label><textarea id="note-comment" name="comentario" required maxlength="3000" placeholder="Describe la falla o novedad del equipo">{{ old('comentario') }}</textarea></div>
             </div>
-            <div class="equipment-note-actions"><small class="muted">Máximo 3000 caracteres. Las entradas se conservan; las aclaraciones se agregan como otra observación.</small><button class="btn btn-primary" type="submit">Guardar observación</button></div>
+            <div class="equipment-note-actions"><button class="btn btn-primary" type="submit">Guardar observación</button></div>
         </form>
     </section>
     @endif
     <section class="card panel-card" aria-labelledby="note-history-title">
         <h2 class="panel-section-title" id="note-history-title">Historial de observaciones</h2>
-        <p class="muted">Una falla registrada no cambia automáticamente el estado ni la programación del equipo.</p>
         @include('panel.partials.equipo-observaciones-listado')
     </section>
 </main>

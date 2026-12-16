@@ -1,5 +1,18 @@
 # Autorizacion actual
 
+## Activación de equipos TI (2026-12-15)
+
+Esta operación incorpora Gate específico `manage-equipment-state`, para identidades
+activas con roles TI admin, administrador o superadmin. Consulta en Configuración /
+Activación de equipos y POST legacy están protegidos. El repositorio relee y
+revalida la identidad en BD; la escritura bloquea actor y equipo y registra
+observación atómica. Revocación o inactividad impiden la operación aunque exista
+una identidad anterior en el contexto. Se exige confirmación explícita y estado
+esperado. No concede acceso por permisos SGI. Véase ADR 0027.
+
+Las limitaciones generales descritas más abajo no incluyen esta nueva operación
+con Gate propio; el resto del panel mantiene su autorización existente.
+
 ## Mecanismo
 
 El acceso al panel se controla con el Gate `access-panel`, definido en `AuthServiceProvider`. El Gate recibe `App\Models\User` y acepta los roles normalizados:

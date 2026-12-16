@@ -74,10 +74,10 @@
             ],
             [
                 'label' => 'Pendientes',
-                'value' => (int) ($resumenSemestral['total_pendientes'] ?? 0),
+                'value' => (int) ($resumenSemestral['total_sin_programar'] ?? 0),
                 'href' => route('panel.reportes.pendientes', $periodoQuery),
                 'color' => '#d97706',
-                'description' => 'Equipos cuyo mantenimiento aún debe realizarse, incluidos los programados.',
+                'description' => 'Equipos pendientes de mantenimiento que aún no tienen programación.',
             ],
             [
                 'label' => 'Equipos no exigibles',
@@ -170,9 +170,9 @@
                     href="{{ route('panel.usuarios', array_merge($periodoQuery, ['estado_usuario' => 1])) }}"
                     aria-label="Ver detalle de usuarios activos del periodo"
                 >
-                    <span>Usuarios activos</span>
+                    <span>Computadores activos</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_usuarios'] ?? 0) }}</strong>
-                    <p>Usuarios habilitados actualmente.</p>
+                    <p>Computadores habilitados actualmente en el inventario.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric-link"
@@ -220,6 +220,9 @@
                     <p>Equipos cuyo mantenimiento aún debe realizarse, incluidos los programados.</p>
                 </a>
             </div>
+            @if (($resumenSemestral['total_sin_clasificar'] ?? 0) > 0)
+                <p role="status">{{ $formatearNumero($resumenSemestral['total_sin_clasificar']) }} computadores activos pendientes de revisar: no tienen información suficiente para determinar su mantenimiento del semestre.</p>
+            @endif
         </section>
 
         <section class="card panel-card">
@@ -238,7 +241,7 @@
                         aria-labelledby="reportes-distribution-title reportes-distribution-desc"
                     >
                         <title id="reportes-distribution-title">Estado de los mantenimientos</title>
-                        <desc id="reportes-distribution-desc">{{ $descripcionDistribucion !== '' ? $descripcionDistribucion : 'Sin datos para el periodo consultado.' }} La suma incluye categorías superpuestas: pendientes incluye programados.</desc>
+                        <desc id="reportes-distribution-desc">{{ $descripcionDistribucion !== '' ? $descripcionDistribucion : 'Sin datos para el periodo consultado.' }} Los pendientes del gráfico excluyen los programados. Los computadores sin clasificación no se incluyen.</desc>
 
                         <circle class="reportes-distribution-track" cx="110" cy="110" r="{{ $radioDistribucion }}"></circle>
 
@@ -266,7 +269,7 @@
 
                         <circle class="reportes-distribution-hole" cx="110" cy="110" r="58"></circle>
                         <text class="reportes-distribution-total" x="110" y="108">{{ $formatearNumero($totalDistribucion) }}</text>
-                        <text class="reportes-distribution-caption" x="110" y="132">Suma de valores</text>
+                        <text class="reportes-distribution-caption" x="110" y="132">Equipos</text>
                     </svg>
                 </div>
 

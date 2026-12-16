@@ -33,6 +33,8 @@
         : count($usuariosFuente);
 
     $editarId = (int) ($usuarioEdicion['id'] ?? 0);
+    $numeroFila = is_object($usuariosObjeto) && method_exists($usuariosObjeto, 'firstItem')
+        ? (int) ($usuariosObjeto->firstItem() ?? 1) - 1 : 0;
     $busquedaActual = $busqueda ?? '';
     $estadoUsuarioFiltro = isset($estadoUsuarioFiltro) && ($estadoUsuarioFiltro === 0 || $estadoUsuarioFiltro === 1)
         ? (int) $estadoUsuarioFiltro
@@ -53,11 +55,13 @@
         <table class="tabla-premium user-table">
             <thead>
                 <tr>
+                    <th scope="col" class="table-row-number">N.º</th>
                     <th>Responsable</th>
                     <th>C&oacute;digo de activo</th>
                     <th>Serial</th>
                     <th>&Aacute;rea</th>
-                    <th>Origen del activo</th>
+                    <th>Asignación</th>
+                    <th class="equipment-age-column">Antigüedad del equipo</th>
                     <th>Acciones</th>
                 </tr>
             </thead>
@@ -65,7 +69,7 @@
                 <tbody class="users-group-shell" data-users-group-shell data-open="true">
                     @php $grupoCount = count($grupoUsuarios); @endphp
                     <tr class="group-row">
-                        <td colspan="6">
+                        <td colspan="8">
                             <button type="button" class="users-group-toggle" data-users-group-toggle aria-expanded="true">
                                 <span class="users-group-toggle-main">
                                     <span class="users-group-caret"></span>
@@ -79,51 +83,41 @@
                     </tr>
                         @foreach ($grupoUsuarios as $fila)
                         @php
-                            $estadoActivo = (int) ($fila['estado_usuario'] ?? 0) === 1;
                             $tipoEquipo = (string) ($fila['tipo_equipo'] ?? 'normal');
                             $areaFila = $presentarTexto($fila['area_nombre'] ?? $sinArea);
-                            $nombreFila = $presentarTexto($fila['nombre'] ?? '');
+                            $nombreFila = !empty($fila['disponible']) ? 'Sin asignar' : $presentarTexto($fila['nombre'] ?? '');
                             $codigoFila = (string) ($fila['codigo_activo'] ?? '');
                             $serialFila = trim((string) ($fila['serial_equipo'] ?? ''));
                             $serialFila = $serialFila !== '' ? $serialFila : '-';
                             $accionesFila = [
                                 [
                                     'type' => 'link',
-                                    'label' => 'Ficha del equipo / Observaciones',
-                                    'href' => route('panel.equipo.observaciones', ['id'=>$fila['id']] + request()->only('page','area_id','q_usuarios','estado_usuario')),
+                                    'label' => 'Ver ficha del equipo',
+                                    'href' => route('panel.equipo.observaciones', ['id'=>$fila['id']] + request()->only('page','area_id','q_usuarios','estado_usuario','asignacion')),
                                 ],
                                 [
                                     'type' => 'link',
-                                    'label' => 'Editar registro del computador',
+                                    'label' => 'Editar equipo',
                                     'href' => route('panel.usuarios', array_filter([
                                         'q_usuarios' => $busquedaActual,
+                                        'asignacion' => request('asignacion'),
                                         'editar_usuario_id' => $fila['id'],
                                         'estado_usuario' => $estadoUsuarioFiltro,
                                     ], static fn ($valor) => $valor !== null && $valor !== '')),
                                 ],
-                                [
-                                    'type' => 'form',
-                                    'label' => $estadoActivo ? 'Desactivar computador' : 'Activar computador',
-                                    'action' => route('panel.usuarios.estado'),
-                                    'fields' => [
-                                        'usuario_id' => $fila['id'],
-                                        'nuevo_estado' => $estadoActivo ? 0 : 1,
-                                        'filtro_q_usuarios' => $busquedaActual,
-                                        'estado_usuario' => $estadoUsuarioFiltro,
-                                        'return_url' => request()->fullUrl(),
-                                    ],
-                                ],
                             ];
                         @endphp
                         <tr class="user-record">
+                            <td class="table-row-number">{{ ++$numeroFila }}</td>
                             <td>
                                 <span class="user-row-name">{{ $nombreFila }}</span>
                             </td>
                             <td>{{ $codigoFila }}</td>
                             <td>{{ $serialFila }}</td>
                             <td><span class="user-badge-area">{{ $areaFila }}</span></td>
-                            <td>
-                                <span class="user-badge-type user-badge-type--{{ $origenEquipoPresenter->badgeVariant($tipoEquipo) }}">{{ $origenEquipoPresenter->label($tipoEquipo) }}</span>
+                            <td><span class="estado-tabla {{ !empty($fila['disponible']) ? 'estado-tabla-exito' : 'estado-tabla-info' }}">{{ !empty($fila['disponible']) ? 'Disponible' : 'Asignado' }}</span></td>
+                            <td class="equipment-age-column">
+                                <span class="user-badge-type user-badge-type--{{ $origenEquipoPresenter->badgeVariant($tipoEquipo) }}">{{ app(\App\Services\Legacy\AntiguedadEquipo::class)->label($fila['fecha_adquisicion'] ?? null, $fila['antiguedad_declarada'] ?? null) }}</span>
                             </td>
                             <td>
                                 <x-panel.action-menu
@@ -138,7 +132,7 @@
             @empty
                 <tbody>
                     <tr>
-                        <td colspan="6" class="muted panel-table-empty">No hay computadores para mostrar.</td>
+                        <td colspan="8" class="muted panel-table-empty">No hay computadores para mostrar.</td>
                     </tr>
                 </tbody>
             @endforelse
@@ -149,6 +143,7 @@
         <div class="pager panel-spaced">
             {{ $usuariosObjeto->appends(array_filter([
                 'q_usuarios' => $busquedaActual,
+                'asignacion' => request('asignacion'),
                 'editar_usuario_id' => $editarId ?: null,
                 'estado_usuario' => $estadoUsuarioFiltro,
             ], static fn ($valor) => $valor !== null && $valor !== ''))->links() }}

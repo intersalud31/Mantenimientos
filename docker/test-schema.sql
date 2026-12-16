@@ -157,6 +157,8 @@ CREATE TABLE `usuarios` (
   `serial_equipo` varchar(80) NOT NULL,
   `tipo_equipo` enum('normal','nuevo') NOT NULL DEFAULT 'normal',
   `fecha_ultimo_mantenimiento_base` date DEFAULT NULL,
+  `fecha_adquisicion` date DEFAULT NULL,
+  `antiguedad_declarada` varchar(20) DEFAULT NULL,
   `estado_usuario` tinyint(1) NOT NULL DEFAULT 1,
   `ultima_fecha_ejecucion` date DEFAULT NULL,
   `ultima_fecha_mantenimiento` date DEFAULT NULL,

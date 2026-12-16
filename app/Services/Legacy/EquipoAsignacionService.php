@@ -44,6 +44,9 @@ final class EquipoAsignacionService
             }
         }
         $custody=$ready ? DB::table('ti_equipo_custodias')->where('equipo_id',$id)->first() : null;
+        if ($changes->isEmpty() && $custody && $custody->persona_id===null) {
+            $periods=[['name'=>'Sin asignar','from'=>null,'until'=>null,'returned'=>true]];
+        }
         $people=$ready ? $this->people() : [];
         $areas=DB::table('areas')->where('estado',1)->orderBy('nombre')->get();
         return ['equipment'=>$equipment,'periods'=>array_reverse($periods),'lastId'=>(int)($changes->last()?->id ?? 0),

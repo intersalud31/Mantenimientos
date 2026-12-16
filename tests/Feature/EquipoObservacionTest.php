@@ -59,7 +59,7 @@ final class EquipoObservacionTest extends TestCase
         $before = (array) DB::table('usuarios')->where('id', $this->equipment)->first();
         $count = DB::table('mantenimientos')->count();
         $data = $this->input() + ['autor_id'=>999999,'autor_nombre'=>'Falso','created_at'=>'2000-01-01'];
-        $this->postJson($this->url(), $data)->assertOk()->assertJsonPath('message', 'Observación registrada. Se conservó el historial del equipo.');
+        $this->postJson($this->url(), $data)->assertOk()->assertJsonPath('message', 'Observación guardada correctamente');
         $note = DB::table('ti_equipo_observaciones')->first();
         self::assertSame($this->actor, (int) $note->autor_id);
         self::assertSame('Autor sintético', $note->autor_nombre);

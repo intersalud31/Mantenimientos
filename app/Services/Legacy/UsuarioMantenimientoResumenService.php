@@ -136,7 +136,7 @@ class UsuarioMantenimientoResumenService
     {
         $periodo = $periodo ?? $this->semestreService->actual();
         $usuario = DB::table('usuarios')
-            ->select('id', 'tipo_equipo', 'created_at', 'fecha_ultimo_mantenimiento_base')
+            ->select('id', 'tipo_equipo', 'created_at', 'fecha_adquisicion', 'fecha_ultimo_mantenimiento_base')
             ->where('id', $usuarioId)
             ->first();
 
@@ -206,6 +206,10 @@ class UsuarioMantenimientoResumenService
                     $ultimaFechaMantenimiento,
                     $this->periodicidadService->cicloMantenimientoMeses()
                 );
+        } elseif ($tipoEquipo === 'nuevo' && !$ultimoPendiente && !empty($usuario->fecha_adquisicion)) {
+            $proximaFechaMantenimiento = $this->periodicidadService->fechaProximaParaTipoEquipo(
+                $usuario->fecha_adquisicion, $tipoEquipo
+            );
         } elseif ($ultimoPendiente) {
             $proximaFechaMantenimiento = $this->normalizarFecha(
                 $ultimoPendiente->fecha_programada

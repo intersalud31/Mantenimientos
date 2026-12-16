@@ -22,10 +22,10 @@ final class EquipoObservacionController extends Controller
             return response()->json([
                 'html' => view('panel.partials.equipo-observaciones-listado', $service->history($guard, $id))->render(),
                 'request_id' => (string) Str::uuid(),
-                'message' => 'Observación registrada. Se conservó el historial del equipo.',
+                'message' => 'Observación guardada correctamente',
             ]);
         }
-        return redirect()->route('panel.equipo.observaciones', ['id' => $id] + $request->only('page', 'area_id', 'q_usuarios', 'estado_usuario'))
-            ->with('panel_message', 'Observación registrada. Se conservó el historial del equipo.');
+        return redirect()->route('panel.equipo.observaciones', ['id' => $id] + $request->only('page', 'area_id', 'q_usuarios', 'estado_usuario', 'asignacion'))
+            ->with('panel_message', 'Observación guardada correctamente');
     }
 }

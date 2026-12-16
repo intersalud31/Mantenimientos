@@ -60,6 +60,8 @@ class AuthServiceProvider extends ServiceProvider
         Gate::define('access-panel', function (User $user): bool {
             return $this->esAdministrador($user);
         });
+        Gate::define('manage-equipment-state', fn (User $user): bool =>
+            (int)$user->estado === 1 && $this->esAdministrador($user));
     }
 
     private function esAdministrador(User $user): bool

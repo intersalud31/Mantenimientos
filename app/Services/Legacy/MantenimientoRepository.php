@@ -153,6 +153,8 @@ class MantenimientoRepository
             'total_realizados' => $totalRealizados,
             'total_programados' => $totalProgramados,
             'total_pendientes' => $totalPendientes,
+            'total_sin_programar' => max(0, $totalPendientes - $totalProgramados),
+            'total_sin_clasificar' => max(0, $totalUsuarios - $totalBaseFase - $totalNoExigibles),
             'indice_cumplimiento' => $indiceCumplimiento,
         ];
     }

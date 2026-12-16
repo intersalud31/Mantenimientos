@@ -48,6 +48,10 @@ final class EquipoObservacionService
             'comentario' => ['required', 'string', 'max:3000'],
             'categoria' => ['nullable', Rule::in(array_keys(self::CATEGORIES))],
             'request_id' => ['required', 'uuid'],
+        ], [
+            'comentario.required' => 'Escribe la descripción de la observación.',
+            'comentario.string' => 'La descripción debe ser un texto.',
+            'comentario.max' => 'La descripción no puede superar los 3000 caracteres.',
         ])->validate();
         $data['categoria'] = $data['categoria'] ?? 'general';
 

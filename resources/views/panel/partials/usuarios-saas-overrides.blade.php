@@ -69,8 +69,13 @@
         background: #fff;
     }
 
-    body.dashboard-modern .user-table th:nth-child(5),
-    body.dashboard-modern .user-table td:nth-child(5) {
+    body.dashboard-modern .user-table .equipment-age-column {
+        text-align: center;
+        vertical-align: middle;
+    }
+
+    body.dashboard-modern .user-table th:nth-child(7),
+    body.dashboard-modern .user-table td:nth-child(7) {
         width: 190px;
         min-width: 190px;
     }
