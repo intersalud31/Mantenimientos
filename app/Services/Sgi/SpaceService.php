@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Services\Sgi;
+
+use App\Security\Sgi\SgiAccess;
+use DomainException;
+use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Validator;
+
+final class SpaceService
+{
+    public function __construct(private readonly Connection $db, private readonly SgiAccess $access, private readonly PlanningService $planning) {}
+
+    public function catalog(Guard $guard, string $search = ''): array
+    {
+        $data=$this->planning->catalog($guard);
+        $needle=mb_strtolower(trim($search),'UTF-8');
+        $data['spaceRows']=$data['spaces']->filter(fn ($s)=>$needle==='' || str_contains(mb_strtolower($s->name.' '.$s->site,'UTF-8'),$needle))
+            ->map(fn ($s)=>['space'=>$s,'elements'=>$data['elements']->where('space_id',$s->id)->count()]);
+        $data['unlocated']=$data['elements']->whereNull('space_id')->count();
+        return $data;
+    }
+
+    public function detail(Guard $guard, int $id, string $search = ''): array
+    {
+        $data=$this->planning->catalog($guard);
+        $space=$id ? $data['spaces']->firstWhere('id',$id) : (object)['id'=>0,'name'=>'Sin espacio asignado','site'=>'','active'=>true];
+        abort_unless($space,404);
+        $needle=mb_strtolower(trim($search),'UTF-8');
+        $data['spaceElements']=$data['elements']->filter(function ($e) use ($id,$needle) {
+            return (int)$e->space_id===$id && ($needle==='' || str_contains(mb_strtolower($e->name.' '.$e->code.' SGI-'.str_pad((string)$e->id,6,'0',STR_PAD_LEFT),'UTF-8'),$needle));
+        });
+        return $data+['space'=>$space];
+    }
+
+    public function save(Guard $guard, array $input): int
+    {
+        $v=Validator::make($input,['name'=>['required','string','max:160'],'site'=>['nullable','string','max:200'],'request_id'=>['required','uuid']])->validate();
+        $v['name']=trim($v['name']);$v['site']=trim($v['site'] ?? '');
+        if ($v['name']==='') throw new DomainException('Escribe el nombre del espacio.');
+        return $this->mutate($guard,'space.created',$v,function ($actor) use ($v) {
+            return $this->create($v['name'],$v['site'],$actor);
+        });
+    }
+
+    private function create(string $name, string $site, string $actor): int
+    {
+        $key=fn ($s)=>mb_strtolower(preg_replace('/\s+/u',' ',trim($s)),'UTF-8');
+        if ($this->db->table('sgi_spaces')->where('name_key',$key($name))->where('site_key',$key($site))->exists()) {
+            throw new DomainException('Ya existe este espacio en la sede indicada.');
+        }
+        $values=['name'=>$name,'site'=>$site,'name_key'=>$key($name),'site_key'=>$key($site),'active'=>1,'version'=>1];
+        $id=$this->db->table('sgi_spaces')->insertGetId($values);
+        $this->audit('space.created',(string)$id,$actor,null,$values,'Registro de espacio');
+        return $id;
+    }
+
+    public function addUnits(Guard $guard, array $input): array
+    {
+        $v=Validator::make($input,[
+            'request_id'=>['required','uuid'],'source_space'=>['required','integer','min:0'],
+            'entry_kind'=>['required','in:units,group,intervention'],'unit_count'=>['required','integer','min:1','max:100'],
+            'with_plan'=>['nullable','boolean'],
+        ])->validate();
+        return $this->mutate($guard,'space.units_added',$input,function ($actor) use ($guard,$input,$v) {
+            $space=$this->space((int)$v['source_space']);
+            if ($v['entry_kind']==='intervention' && !$space) throw new DomainException('Selecciona un espacio para registrar su intervención.');
+            $count=$v['entry_kind']==='units' ? (int)$v['unit_count'] : 1;
+            if ($count>1 && !empty($input['code'])) throw new DomainException('El código físico es individual. Déjalo vacío para un alta de varias unidades.');
+            $ids=[];
+            for ($i=0;$i<$count;$i++) {
+                $element=array_merge($input,['id'=>null,'version'=>0,'space_id'=>$space?->id,
+                    'mode'=>match($v['entry_kind']) {'units'=>'individual','group'=>'quantity','intervention'=>'space'},
+                    'quantity'=>$v['entry_kind']==='group' ? ($input['quantity'] ?? null) : 1,'active'=>1,
+                    'area_process'=>$space?->name,'location'=>$space?->site]);
+                if (!empty($v['with_plan'])) {
+                    $element=array_merge($element,['plan_id'=>null,'plan_version'=>0,'plan_quantity'=>$element['quantity'],'plan_active'=>1]);
+                    $ids[]=$this->planning->saveScheduleRow($guard,$element);
+                } else $ids[]=$this->planning->saveElement($guard,$element);
+            }
+            return $ids;
+        });
+    }
+
+    public function move(Guard $guard, int $elementId, array $input): int
+    {
+        $v=Validator::make($input,['request_id'=>['required','uuid'],'version'=>['required','integer','min:1'],
+            'space_id'=>['required','integer','min:0'],'moved_on'=>['required','date_format:Y-m-d','before_or_equal:'.now('America/Bogota')->format('Y-m-d')],
+            'reason'=>['required','string','max:1000']])->validate();
+        return $this->mutate($guard,'element.moved',$v+['element_id'=>$elementId],function ($actor) use ($elementId,$v) {
+            $element=$this->db->table('sgi_elements')->where('id',$elementId)->lockForUpdate()->first();
+            abort_unless($element,404);
+            if ((int)$element->version!==(int)$v['version']) throw new DomainException('El activo cambió. Actualiza la ficha antes de trasladarlo.');
+            if (!$element->active || $element->mode==='space') throw new DomainException('Solo se trasladan equipos o conjuntos activos. Las intervenciones del espacio permanecen en su lugar.');
+            $space=$this->space((int)$v['space_id']);
+            if ((int)$element->space_id===(int)($space?->id)) throw new DomainException('Elige un espacio distinto al actual.');
+            $last=$this->db->table('sgi_space_movements')->where('element_id',$elementId)->orderByDesc('id')->first();
+            if ($last && $v['moved_on']<$last->moved_on) throw new DomainException('La fecha no puede ser anterior al último traslado.');
+            $values=['space_id'=>$space?->id,'version'=>(int)$element->version+1];
+            // Legacy fields remain a compatible projection; snapshots of past operations never change.
+            $values['area_process']=$space?->name;$values['location']=$space?->site;
+            $this->db->table('sgi_elements')->where('id',$elementId)->update($values);
+            $id=$this->db->table('sgi_space_movements')->insertGetId(['element_id'=>$elementId,'from_space_id'=>$element->space_id,
+                'to_space_id'=>$space?->id,'moved_on'=>$v['moved_on'],'reason'=>$v['reason'],'actor_reference'=>$actor,
+                'request_id'=>$v['request_id'],'created_at'=>now()]);
+            $this->audit('element.moved',(string)$elementId,$actor,$element,$values+['movement_id'=>$id],$v['reason']);
+            return $id;
+        });
+    }
+
+    public function element(Guard $guard, int $id): array
+    {
+        return $this->access->authorized($guard,'sgi.read',function () use ($guard,$id) {
+            $data=$this->planning->catalog($guard);$element=$data['elements']->firstWhere('id',$id);abort_unless($element,404);
+            $schedules=$this->db->table('sgi_schedules as s')->where('s.snapshot->element->id',$id)
+                ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('sgi_executions as x')->whereColumn('x.schedule_id','s.id'))->orderBy('scheduled_on')->get();
+            $contexts=$this->db->table('sgi_activity_context as c')->join('sgi_activities as a','a.id','=','c.activity_id')
+                ->where('c.snapshot->element->id',$id)->select('c.*','a.original_quantity')->get();
+            $events=$this->db->table('sgi_quantity_events')->whereIn('activity_id',$contexts->pluck('activity_id'))->orderBy('sequence')->get()->groupBy('activity_id');
+            $pending=[];
+            foreach ($contexts as $context) {
+                $state=new ActivityQuantities((int)$context->original_quantity);
+                foreach ($events[$context->activity_id] ?? [] as $event) {
+                    if ($event->type==='reverse') $state->reverse($event->target_id,$event->reason);
+                    else $state->record($event->request_id,$event->type,(int)$event->quantity,$event->reason,json_decode($event->dependencies,true,512,JSON_THROW_ON_ERROR));
+                }
+                if ($state->totals()['pending']>0) $pending[]=$context;
+            }
+            $movements=$this->db->table('sgi_space_movements as m')->leftJoin('sgi_spaces as f','f.id','=','m.from_space_id')
+                ->leftJoin('sgi_spaces as t','t.id','=','m.to_space_id')->leftJoin('usuarios_sistema as u', $this->db->raw("CONCAT('usuario_sistema:',u.id)"),'=','m.actor_reference')->where('m.element_id',$id)
+                ->select('m.*','f.name as from_name','t.name as to_name','u.nombre as actor_name')->orderByDesc('m.id')->get();
+            return $data+compact('element','schedules','pending','movements');
+        });
+    }
+
+    /** Explicit reconciliation manifest; never executed from a normal web request. */
+    public function reconcile(Guard $guard, array $manifest): int
+    {
+        return $this->access->authorized($guard,'sgi.plan',function ($actor) use ($manifest) {
+            $count=0;$spaces=[];
+            foreach ($manifest as $row) {
+                $element=$this->db->table('sgi_elements')->where('id',$row['element_id'])->lockForUpdate()->first();
+                if (!$element || $element->area_process!==$row['original_area'] || $element->location!==$row['site']) throw new DomainException('El catálogo cambió; revisa la conciliación.');
+                if (isset($row['expected_version']) && (int)$element->version!==(int)$row['expected_version']) throw new DomainException('El activo cambió durante la conciliación.');
+                $key=$row['site'].'|'.$row['space_name'];
+                if (!isset($spaces[$key])) {
+                    $existing=$this->db->table('sgi_spaces')->where('name',$row['space_name'])->where('site',$row['site'])->first();
+                    $spaces[$key]=$existing?->id ?? $this->create($row['space_name'],$row['site'],$actor);
+                }
+                if ($element->space_id!==null) {
+                    if ((int)$element->space_id!==(int)$spaces[$key]) throw new DomainException('El activo ya pertenece a otro espacio.');
+                    continue;
+                }
+                $this->db->table('sgi_elements')->where('id',$element->id)->update(['space_id'=>$spaces[$key]]);
+                $this->audit('space.linked',(string)$element->id,$actor,['space_id'=>null],['space_id'=>$spaces[$key],'original_area'=>$row['original_area']], 'Conciliación inicial de espacios autorizada');
+                $count++;
+            }
+            return $count;
+        });
+    }
+
+    private function space(int $id): ?object
+    {
+        if (!$id) return null;
+        $space=$this->db->table('sgi_spaces')->where('id',$id)->where('active',1)->first();
+        if (!$space) throw new DomainException('El espacio no está disponible.');
+        return $space;
+    }
+
+    private function mutate(Guard $guard, string $action, array $input, callable $operation): mixed
+    {
+        $v=Validator::make($input,['request_id'=>['required','uuid']])->validate();
+        unset($input['_token']);ksort($input);
+        $hash=hash('sha256',json_encode($input,JSON_THROW_ON_ERROR));
+        return $this->access->authorized($guard,'sgi.plan',function ($actor) use ($action,$v,$hash,$operation) {
+            $old=$this->db->table('sgi_space_operations')->where('request_id',$v['request_id'])->first();
+            if ($old) {
+                if ($old->actor_reference!==$actor || $old->action!==$action || !hash_equals($old->payload_hash,$hash)) throw new DomainException('La solicitud ya fue usada para otra operación.');
+                return json_decode($old->result,true,512,JSON_THROW_ON_ERROR);
+            }
+            $result=$operation($actor);
+            $this->db->table('sgi_space_operations')->insert(['request_id'=>$v['request_id'],'action'=>$action,'actor_reference'=>$actor,
+                'payload_hash'=>$hash,'result'=>json_encode($result,JSON_THROW_ON_ERROR),'created_at'=>now()]);
+            return $result;
+        });
+    }
+
+    private function audit(string $action, string $subject, string $actor, mixed $before, array $after, string $reason): void
+    {
+        $this->db->table('sgi_planning_audit')->insert(['action'=>$action,'subject'=>$subject,'actor_reference'=>$actor,
+            'before_state'=>$before===null ? null : json_encode($before,JSON_THROW_ON_ERROR),'after_state'=>json_encode($after,JSON_THROW_ON_ERROR),
+            'reason'=>$reason,'created_at'=>now()]);
+    }
+}

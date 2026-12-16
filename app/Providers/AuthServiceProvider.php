@@ -35,6 +35,8 @@ class AuthServiceProvider extends ServiceProvider
             new \App\Security\Sgi\RoleAdministration($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class)));
         $this->app->bind(\App\Services\Sgi\PlanningService::class, fn ($app) =>
             new \App\Services\Sgi\PlanningService($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class)));
+        $this->app->bind(\App\Services\Sgi\SpaceService::class, fn ($app) =>
+            new \App\Services\Sgi\SpaceService($app['db']->connection(), $app->make(\App\Security\Sgi\SgiAccess::class), $app->make(\App\Services\Sgi\PlanningService::class)));
         foreach (\App\Security\Sgi\SgiAccess::PERMISSIONS as $permission) {
             Gate::define($permission, fn (User $user) =>
                 \Illuminate\Support\Facades\Schema::hasTable('sgi_user_roles')

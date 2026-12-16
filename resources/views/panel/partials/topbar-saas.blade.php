@@ -1,5 +1,8 @@
 @php
     $currentRoute = $activeRoute ?? optional(request()->route())->getName();
+    if (str_starts_with((string) $currentRoute, 'sgi.spaces.')) {
+        $currentRoute = 'sgi.spaces.index';
+    }
     $module = $module ?? 'ti';
     $homeRoute = $module === 'sgi' ? 'sgi.dashboard' : 'panel.reportes';
     $periodoConsulta = $periodoConsulta ?? null;
@@ -70,6 +73,7 @@
     $sgiSidebarEntries = [
         ['type' => 'link', 'label' => 'Resumen de mantenimiento e inspección', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
         ['type' => 'link', 'label' => 'Cronograma', 'route' => 'sgi.index', 'icon' => 'CR'],
+        ['type' => 'link', 'label' => 'Espacios', 'route' => 'sgi.spaces.index', 'icon' => 'laptop'],
         ['type' => 'link', 'label' => 'Próximos', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
         ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
         ['type' => 'link', 'label' => 'Ejecutados', 'route' => 'sgi.executed', 'icon' => 'HE'],

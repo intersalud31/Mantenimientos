@@ -32,9 +32,132 @@ final class SgiPlanningTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['sgi_element_notes','sgi_executions','sgi_schedules','sgi_planning_audit','sgi_activity_context','sgi_proposals','sgi_plans','sgi_elements','sgi_quantity_events','sgi_activities',
+        foreach (['sgi_space_movements','sgi_space_operations','sgi_element_notes','sgi_executions','sgi_schedules','sgi_planning_audit','sgi_activity_context','sgi_proposals','sgi_plans','sgi_elements','sgi_spaces','sgi_quantity_events','sgi_activities',
             'sgi_user_roles','sgi_role_permissions','sgi_roles','sgi_security_state','sgi_access_audit','sgi_memberships','usuarios_sistema'] as $table) Schema::dropIfExists($table);
         parent::tearDown();
+    }
+
+    private function spaces(): \App\Services\Sgi\SpaceService { return app(\App\Services\Sgi\SpaceService::class); }
+
+    private function newSpace(string $name): int
+    {
+        return $this->spaces()->save(Auth::guard(),['name'=>$name,'site'=>'Sede de prueba','request_id'=>(string)\Illuminate\Support\Str::uuid()]);
+    }
+
+    private function spaceInput(int $space): array
+    {
+        return ['request_id'=>(string)\Illuminate\Support\Str::uuid(),'source_space'=>$space,'entry_kind'=>'units','unit_count'=>3,
+            'name'=>'Aire acondicionado','quantity'=>1,'reason'=>'Alta de prueba','with_plan'=>0];
+    }
+
+    public function test_spaces_bulk_units_share_catalog_and_keep_independent_identity_without_duplicate_requests(): void
+    {
+        $space=$this->newSpace('Sala de prueba');$input=$this->spaceInput($space);
+        $ids=$this->spaces()->addUnits(Auth::guard(),$input);
+        self::assertCount(3,array_unique($ids));
+        self::assertSame($ids,$this->spaces()->addUnits(Auth::guard(),$input));
+        self::assertSame(3,DB::table('sgi_elements')->count());
+        self::assertSame(0,DB::table('sgi_plans')->count());
+        self::assertSame(0,DB::table('sgi_schedules')->count());
+        self::assertSame(3,$this->service()->catalog(Auth::guard())['elements']->count());
+        self::assertSame(3,$this->spaces()->detail(Auth::guard(),$space)['spaceElements']->count());
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado')->assertSee('SGI-');
+        $this->get(route('sgi.index'))->assertOk()->assertSee('Sala de prueba');
+        try { $this->spaces()->addUnits(Auth::guard(),array_replace($input,['unit_count'=>4]));self::fail('Reused request expected'); }
+        catch (\DomainException) { self::assertSame(3,DB::table('sgi_elements')->count()); }
+    }
+
+    public function test_spaces_creation_rollback_covers_units_plans_and_idempotency_record(): void
+    {
+        $space=$this->newSpace('Sala atómica');$input=$this->spaceInput($space);
+        $input=array_merge($input,['with_plan'=>1,'intervention'=>'Inspección','anchor'=>'2026-01-01','rule'=>['unit'=>'months','every'=>3],
+            'document_policy'=>'optional','plan_active'=>1,'plan_version'=>0]);
+        $ids=$this->spaces()->addUnits(Auth::guard(),$input);
+        self::assertCount(3,$ids);self::assertSame(3,DB::table('sgi_plans')->count());
+        self::assertSame(0,DB::table('sgi_activities')->count());
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['anchor']='not-a-date';
+        try { $this->spaces()->addUnits(Auth::guard(),$input);self::fail('Invalid plan expected'); }
+        catch (\Illuminate\Validation\ValidationException) { self::assertSame(3,DB::table('sgi_elements')->count()); }
+        self::assertSame(3,DB::table('sgi_plans')->count());
+        self::assertFalse(DB::table('sgi_space_operations')->where('request_id',$input['request_id'])->exists());
+    }
+
+    public function test_spaces_transfer_preserves_schedule_snapshot_and_rejects_stale_edits(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $a=$this->newSpace('Sala A');$b=$this->newSpace('Sala B');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($a),['unit_count'=>1]));$id=$ids[0];
+        $plan=array_replace($this->plan($id),['quantity'=>1,'anchor'=>'2026-12-01','rule'=>['mode'=>'dates','dates'=>['2026-12-14']],'document_policy'=>'optional']);
+        $this->service()->savePlan(Auth::guard(),$plan);
+        $row=$this->service()->upcoming(Auth::guard(),'2026-12-14')[0];
+        $this->service()->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14');
+        $before=DB::table('sgi_schedules')->get()->toJson();$plans=DB::table('sgi_plans')->get()->toJson();
+        $move=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'version'=>1,'space_id'=>$b,'moved_on'=>'2026-12-14','reason'=>'Traslado de prueba'];
+        $movement=$this->spaces()->move(Auth::guard(),$id,$move);
+        self::assertSame($movement,$this->spaces()->move(Auth::guard(),$id,$move));
+        self::assertSame($before,DB::table('sgi_schedules')->get()->toJson());self::assertSame($plans,DB::table('sgi_plans')->get()->toJson());
+        self::assertSame(0,$this->spaces()->detail(Auth::guard(),$a)['spaceElements']->count());
+        self::assertSame(1,$this->spaces()->detail(Auth::guard(),$b)['spaceElements']->count());
+        self::assertCount(1,$this->spaces()->element(Auth::guard(),$id)['schedules']);
+        $this->get(route('sgi.spaces.element',$id))->assertOk()->assertSee('Sala A')->assertSee('Sala B');
+        $move['request_id']=(string)\Illuminate\Support\Str::uuid();$move['space_id']=0;
+        try {$this->spaces()->move(Auth::guard(),$id,$move);self::fail('Stale movement expected');}
+        catch (\DomainException) {self::assertSame(1,DB::table('sgi_space_movements')->count());}
+        $move['version']=2;$this->spaces()->move(Auth::guard(),$id,$move);
+        self::assertSame(1,$this->spaces()->detail(Auth::guard(),0)['spaceElements']->count());
+        $this->travelBack();
+    }
+
+    public function test_spaces_reconciliation_preserves_quantities_original_texts_and_is_idempotent(): void
+    {
+        $id=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['area_process'=>'Oficina Conabilidad','location'=>'Sede']));
+        $before=(array)DB::table('sgi_elements')->where('id',$id)->first();
+        $manifest=[['element_id'=>$id,'original_area'=>'Oficina Conabilidad','site'=>'Sede','space_name'=>'Oficina Contabilidad']];
+        self::assertSame(1,$this->spaces()->reconcile(Auth::guard(),$manifest));self::assertSame(0,$this->spaces()->reconcile(Auth::guard(),$manifest));
+        $after=(array)DB::table('sgi_elements')->where('id',$id)->first();unset($before['space_id'],$after['space_id']);self::assertSame($before,$after);
+        self::assertSame('Oficina Contabilidad',$this->service()->catalog(Auth::guard())['elements']->first()->area_process);
+        self::assertSame(2,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+    }
+
+    public function test_spaces_backend_denies_ti_admin_without_sgi_and_rechecks_revocation(): void
+    {
+        $space=$this->newSpace('Sala permisos');$input=$this->spaceInput($space);
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.spaces.index'))->assertForbidden();
+        $this->post(route('sgi.schedule.save'),$input+['scope'=>'space'])->assertForbidden();
+        $this->actingAs(User::findOrFail(1));DB::table('sgi_user_roles')->where('user_id',1)->delete();
+        $this->get(route('sgi.spaces.show',$space))->assertForbidden();
+        self::assertSame(0,DB::table('sgi_elements')->count());
+    }
+
+    public function test_spaces_concurrent_retries_use_independent_connections_without_duplicate_units(): void
+    {
+        $space=$this->newSpace('Sala concurrencia');$input=$this->spaceInput($space);
+        $workers=[];
+        try {
+            DB::beginTransaction();DB::table('sgi_security_state')->where('id',1)->lockForUpdate()->first();
+            foreach ([1,2] as $unused) {
+                $process=proc_open([PHP_BINARY,base_path('tests/Support/sgi-space-worker.php'),base64_encode(json_encode($input))],
+                    [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+                self::assertIsResource($process);stream_set_timeout($pipes[1],20);fclose($pipes[0]);
+                $connection=trim(fgets($pipes[1]));self::assertNotSame('', $connection);
+                $workers[]=[$process,$pipes,$connection];
+            }
+            self::assertNotSame($workers[0][2],$workers[1][2]);
+            self::assertNotSame((string)DB::selectOne('SELECT CONNECTION_ID() id')->id,$workers[0][2]);
+            DB::commit();$results=[];
+            foreach ($workers as [$process,$pipes,$connection]) {
+                $out=stream_get_contents($pipes[1]);$errors=stream_get_contents($pipes[2]);
+                fclose($pipes[1]);fclose($pipes[2]);self::assertSame(0,proc_close($process),$errors);
+                $results[]=json_decode($out,true,512,JSON_THROW_ON_ERROR);
+            }
+            $workers=[];self::assertSame($results[0],$results[1]);
+            self::assertSame(3,DB::table('sgi_elements')->count());
+            self::assertSame(1,DB::table('sgi_space_operations')->where('action','space.units_added')->count());
+        } finally {
+            if(DB::transactionLevel()) DB::rollBack();
+            foreach ($workers as [$process,$pipes]) { if(is_resource($process)) proc_terminate($process); }
+        }
     }
 
     private function service(): PlanningService { return app(PlanningService::class); }

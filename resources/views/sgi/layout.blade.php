@@ -9,6 +9,8 @@
     @stack('styles')
     <style>
         body.sgi .sgi-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
+        body.sgi fieldset[data-space-plan-fields] {border:0;padding:0;margin:0;min-width:0}
+        body.sgi [hidden] {display:none !important}
         body.sgi .sgi-grid > .card {margin:0 !important}
         body.sgi label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
         body.sgi .sgi-grid > label {align-content:start}
@@ -47,6 +49,35 @@
     @yield('content')
 </main>
 <script>
+document.addEventListener('click', event => {
+    const trigger=event.target.closest('[data-space-kind]');
+    if (!trigger) return;
+    const modal=document.querySelector('[data-user-create-modal]');
+    if (!modal) return;
+    const form=modal.querySelector('form');const kind=trigger.dataset.spaceKind;
+    form.querySelector('[data-space-entry-kind]').value=kind;
+    const count=form.querySelector('[name="unit_count"]');
+    form.querySelector('[data-space-unit-count]').hidden=kind!=='units';
+    if(kind!=='units') count.value='1';
+    const group=form.querySelector('[data-space-group-quantity]');group.hidden=kind!=='group';
+    group.querySelector('input').disabled=kind!=='group';
+    const title=modal.querySelector('#sgi-asset-title');
+    title.textContent=kind==='group' ? 'Registrar conjunto' : (kind==='intervention' ? 'Añadir intervención del espacio' : 'Añadir equipo/activo');
+});
+document.addEventListener('change', event => {
+    if (event.target.matches('[data-space-with-plan]')) {
+        const fields=event.target.form.querySelector('[data-space-plan-fields]');
+        fields.disabled=!event.target.checked;fields.hidden=!event.target.checked;
+    }
+    if(event.target.matches('[data-space-select]')) {
+        const option=event.target.selectedOptions[0];const form=event.target.form;
+        for(const [field,key] of [['area_process','name'],['location','site']]) {
+            const input=form.querySelector('[name="'+field+'"]');
+            if(input && option.value) input.value=option.dataset[key] || '';
+            if(input) input.readOnly=!!option.value;
+        }
+    }
+});
 // Delegate so replacement fragments do not need scripts or listeners re-inserted.
 document.addEventListener('submit', async function (event) {
     const form = event.target;
@@ -75,7 +106,12 @@ document.addEventListener('submit', async function (event) {
             if (!errors) throw new Error('response');
             errors.dataset.sgiErrors='1'; form.prepend(errors); return;
         }
-        if (form.dataset.sgiRefresh) {
+        if (form.hasAttribute('data-space-create')) {
+            form.closest('[data-user-create-modal]').querySelector('[data-user-create-close]').click();
+            document.querySelector('#sgi-content').replaceWith(main);
+            history.replaceState(null,'',response.url);
+            document.dispatchEvent(new Event('panel:users-updated'));
+        } else if (form.dataset.sgiRefresh) {
             const refreshed=await fetch(window.location.href,{credentials:'same-origin'});
             if (!refreshed.ok) throw new Error('response');
             const updated=new DOMParser().parseFromString(await refreshed.text(),'text/html');
@@ -84,6 +120,11 @@ document.addEventListener('submit', async function (event) {
             buttons.forEach(button=>button.disabled=false);
             form.closest('[data-maintenance-modal]').querySelector('[data-maintenance-modal-close]').click();
             document.dispatchEvent(new Event('panel:users-updated'));
+        } else if (form.querySelector('[name="source_space"]')) {
+            form.closest('[data-user-create-modal]').querySelector('[data-user-create-close]').click();
+            document.querySelector('#sgi-content').replaceWith(main);
+            history.replaceState(null,'',response.url);
+            document.dispatchEvent(new Event('panel:users-updated'));
         } else if (form.closest('[data-user-create-modal]')) {
             const url=new URL(window.location.href);
             url.searchParams.delete('element_edit'); url.searchParams.delete('plan_edit');
@@ -91,7 +132,8 @@ document.addEventListener('submit', async function (event) {
             if (!refreshed.ok) throw new Error('response');
             const updated=new DOMParser().parseFromString(await refreshed.text(),'text/html');
             document.querySelector('#elements').replaceWith(updated.querySelector('#elements'));
-            form.closest('[data-user-create-modal]').querySelector('[data-user-create-close]').click();
+            const modal=form.closest('[data-user-create-modal]');
+            modal.querySelector('[data-user-create-close]').click();
             history.replaceState(null,'',url);
         } else {
             document.querySelector('#sgi-content').replaceWith(main);

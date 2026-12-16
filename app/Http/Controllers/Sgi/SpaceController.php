@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Controllers\Sgi;
+
+use App\Http\Controllers\Controller;
+use App\Services\Sgi\SpaceService;
+use DomainException;
+use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+final class SpaceController extends Controller
+{
+    public function __construct(private readonly SpaceService $spaces, private readonly Guard $guard) {}
+
+    public function index(Request $request)
+    {
+        $v=$request->validate(['q'=>['nullable','string','max:200']]);
+        return view('sgi.spaces.index',$this->spaces->catalog($this->guard,$v['q'] ?? ''));
+    }
+
+    public function show(Request $request, int $id)
+    {
+        $v=$request->validate(['q'=>['nullable','string','max:200']]);
+        return view('sgi.spaces.show',$this->spaces->detail($this->guard,$id,$v['q'] ?? '')+[
+            'elementEdit'=>null,'planEdit'=>null,'editFrequency'=>'monthly','editRule'=>[],
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        try { $id=$this->spaces->save($this->guard,$request->all()); }
+        catch (DomainException $e) { throw ValidationException::withMessages(['space'=>$e->getMessage()]); }
+        return redirect()->route('sgi.spaces.show',$id)->with('success','Espacio guardado correctamente.');
+    }
+
+    public function element(int $id)
+    {
+        return view('sgi.spaces.element',$this->spaces->element($this->guard,$id));
+    }
+
+    public function move(Request $request, int $id)
+    {
+        try { $this->spaces->move($this->guard,$id,$request->all()); }
+        catch (DomainException $e) { throw ValidationException::withMessages(['movement'=>$e->getMessage()]); }
+        return redirect()->route('sgi.spaces.element',$id)->with('success','Traslado registrado. Revisa las actividades pendientes; sus fechas se conservaron.');
+    }
+}

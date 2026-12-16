@@ -18,7 +18,8 @@ final class PlanningService
     {
         return $this->access->authorized($guard, 'sgi.read', function () {
             $data=[
-            'elements' => $this->db->table('sgi_elements')->orderBy('name')->orderBy('area_process')->orderBy('id')->get(),
+            'elements' => $this->elementsQuery()->orderBy('e.name')->orderBy('area_process')->orderBy('e.id')->get(),
+            'spaces' => $this->db->table('sgi_spaces')->orderBy('name')->get(),
             'plans' => $this->db->table('sgi_plans')->orderBy('id')->get(),
             'proposals' => $this->db->table('sgi_proposals')->orderByDesc('created_at')->limit(20)->get(['id','year','status','version']),
             ];
@@ -43,20 +44,29 @@ final class PlanningService
             'id'=>['nullable','integer','min:1'], 'version'=>['required','integer','min:0'],
             'name'=>['required','string','max:160'], 'code'=>['nullable','string','max:100'],
             'area_process'=>['nullable','string','max:160'], 'location'=>['nullable','string','max:200'],
+            'space_id'=>['nullable','integer','min:1'],
             'mode'=>['required','in:individual,quantity,space'], 'quantity'=>['required','integer','min:1','max:1000000'],
             'active'=>['required','boolean'], 'reason'=>['required','string','max:1000'],
         ])->validate();
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v) {
             $old = empty($v['id']) ? null : $this->db->table('sgi_elements')->where('id',$v['id'])->first();
             $this->checkVersion($old, $v);
+            $spaceId=array_key_exists('space_id',$v) ? ($v['space_id'] ?? null) : ($old?->space_id ?? null);
+            if ($old && (int)$spaceId!==(int)$old->space_id) throw new DomainException('Para cambiar de espacio, registra un traslado desde la ficha del activo.');
+            $space=$spaceId ? $this->db->table('sgi_spaces')->where('id',$spaceId)->first() : null;
+            if ($spaceId && (!$space || (!$space->active && !$old))) throw new DomainException('Selecciona un espacio activo.');
             if ($v['mode'] !== 'quantity' && (int) $v['quantity'] !== 1) throw new DomainException('Elementos individuales y espacios tienen cantidad 1.');
             if ($old && $this->db->table('sgi_plans')->where('element_id',$old->id)->where('quantity','>', $v['quantity'])->exists()) {
                 throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes.');
             }
-            $values = ['name'=>$v['name'],'code'=>$v['code'] ?? null,'mode'=>$v['mode'],'quantity'=>(int)$v['quantity'],
+            $values = ['space_id'=>$spaceId,'name'=>$v['name'],'code'=>$v['code'] ?? null,'mode'=>$v['mode'],'quantity'=>(int)$v['quantity'],
                 'area_process'=>array_key_exists('area_process',$v) ? $v['area_process'] : $old?->area_process,
                 'location'=>array_key_exists('location',$v) ? $v['location'] : $old?->location,
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
+            if ($space) {
+                $values['area_process']=$old?->area_process ?? $space->name;
+                $values['location']=$old?->location ?? $space->site;
+            }
             if ($old) { $id=(int)$old->id; $this->db->table('sgi_elements')->where('id',$id)->update($values); }
             else $id=$this->db->table('sgi_elements')->insertGetId($values);
             $this->audit('element.saved', (string)$id, $actor, $old, $values, $v['reason']);
@@ -146,7 +156,7 @@ final class PlanningService
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($year) {
             $rows=[];
             foreach ($this->db->table('sgi_plans')->where('active',1)->orderBy('id')->get() as $plan) {
-                $element=$this->db->table('sgi_elements')->where('id',$plan->element_id)->where('active',1)->first();
+                $element=$this->elementsQuery()->where('e.id',$plan->element_id)->where('e.active',1)->first();
                 if (!$element || $plan->anchor > "$year-12-31" || ($plan->until && $plan->until < "$year-01-01")) continue;
                 $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,"$year-01-01","$year-12-31",
                     json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
@@ -285,7 +295,7 @@ final class PlanningService
                 $row->snapshot=$snapshot;$row->overdue=$row->scheduled_end<$today;
                 $result[]=$row;
             }
-            $elements=$this->db->table('sgi_elements')->where('active',1)->get()->keyBy('id');
+            $elements=$this->elementsQuery()->where('e.active',1)->get()->keyBy('id');
             foreach ($this->db->table('sgi_plans')->where('active',1)->orderBy('id')->get() as $plan) {
                 $element=$elements[$plan->element_id] ?? null;
                 if (!$element || !$plan->anchor || $plan->anchor>$until ||
@@ -431,10 +441,17 @@ final class PlanningService
         }
     }
 
+    private function elementsQuery(): \Illuminate\Database\Query\Builder
+    {
+        return $this->db->table('sgi_elements as e')->leftJoin('sgi_spaces as s','s.id','=','e.space_id')
+            ->select('e.*')->selectRaw('COALESCE(s.name,e.area_process) AS area_process, COALESCE(s.site,e.location) AS location');
+    }
+
     private function sourceHash(): string
     {
         return hash('sha256',json_encode([$this->db->table('sgi_elements')->orderBy('id')->get()->all(),
-            $this->db->table('sgi_plans')->orderBy('id')->get()->all()],JSON_THROW_ON_ERROR));
+            $this->db->table('sgi_plans')->orderBy('id')->get()->all(),
+            $this->db->table('sgi_spaces')->orderBy('id')->get()->all()],JSON_THROW_ON_ERROR));
     }
 
     private function rule(array $rule): array
