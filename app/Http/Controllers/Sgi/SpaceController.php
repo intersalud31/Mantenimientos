@@ -45,4 +45,11 @@ final class SpaceController extends Controller
         catch (DomainException $e) { throw ValidationException::withMessages(['movement'=>$e->getMessage()]); }
         return redirect()->route('sgi.spaces.element',$id)->with('success','Traslado registrado. Revisa las actividades pendientes; sus fechas se conservaron.');
     }
+
+    public function updateQuantity(Request $request, int $id)
+    {
+        try { $this->spaces->updateQuantity($this->guard,$id,$request->all()); }
+        catch (DomainException $e) { throw ValidationException::withMessages(['quantity'=>$e->getMessage()]); }
+        return redirect()->route('sgi.spaces.element',$id)->with('success','Cantidad del conjunto actualizada. Los planes y el historial se conservaron.');
+    }
 }

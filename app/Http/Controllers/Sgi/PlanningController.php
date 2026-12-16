@@ -47,7 +47,7 @@ final class PlanningController extends Controller
     public function element(Request $request)
     {
         return $this->write(function () use ($request) {
-            $this->planning->saveElement($this->guard,$request->all());
+            $this->planning->saveElement($this->guard,$this->existingInventoryInput($request->all()));
             return redirect()->route('sgi.index')->with('success','Elemento guardado.');
         });
     }
@@ -101,10 +101,10 @@ final class PlanningController extends Controller
                 return redirect()->route('sgi.spaces.show',(int)$request->input('source_space'))->with('success',count($ids)===1 ? 'Registro guardado correctamente.' : count($ids).' unidades registradas con identidad independiente.');
             }
             if ($request->input('scope')==='element') {
-                $this->planning->saveElement($this->guard,$request->all());
+                $this->planning->saveElement($this->guard,$this->existingInventoryInput($request->all()));
                 return redirect()->route('sgi.index')->with('success','Activo guardado; sus planes se conservan.');
             }
-            $this->planning->saveScheduleRow($this->guard,$this->planInput($request));
+            $this->planning->saveScheduleRow($this->guard,$this->existingInventoryInput($this->planInput($request)));
             return redirect()->route('sgi.index')->with('success','Fila guardada: activo y plan de intervención.');
         });
     }
@@ -154,6 +154,26 @@ final class PlanningController extends Controller
                 };
             }
             return $input;
+    }
+
+    private function existingInventoryInput(array $input): array
+    {
+        $id=filter_var($input['id'] ?? null,FILTER_VALIDATE_INT);
+        if (!$id || $id<1) {
+            throw ValidationException::withMessages(['id'=>'Registra el equipo o activo desde Espacios.']);
+        }
+        $element=$this->planning->catalog($this->guard)['elements']->firstWhere('id',$id);
+        if (!$element) {
+            throw ValidationException::withMessages(['id'=>'El equipo o activo no existe.']);
+        }
+        foreach (['mode','quantity'] as $field) {
+            if (array_key_exists($field,$input) && (string)$input[$field] !== (string)$element->$field) {
+                throw ValidationException::withMessages([$field=>'Modifica el inventario desde Espacios.']);
+            }
+        }
+        $input['mode']=$element->mode;
+        $input['quantity']=$element->quantity;
+        return $input;
     }
 
     public function propose(Request $request)

@@ -6,6 +6,7 @@
 <x-panel.live-search :action="route('sgi.spaces.index')" name="q" label="Buscar espacios" placeholder="Sala, oficina o sede" :value="request('q','')" target="#spaces-list" />
 </section>
 <section class="card panel-card" id="spaces-list"><div class="panel-card-header"><h2 class="panel-section-title">Salas, oficinas y áreas</h2></div>
+@if($unlocated > 0)<p class="muted">{{ $unlocated }} registros sin espacio asignado. Su ubicación original se conserva; revísalos individualmente antes de vincularlos.</p>@endif
 <div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Espacio</th><th>Sede</th><th>Registros</th><th>Acción</th></tr></thead><tbody>
 @foreach($spaceRows as $row)<tr><td>{{ $row['space']->name }}</td><td>{{ $row['space']->site ?: 'Sin sede registrada' }}</td><td>{{ $row['elements'] }}</td><td><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$row['space']->id) }}">Ver espacio</a></td></tr>@endforeach
 <tr><td>Sin espacio asignado</td><td>—</td><td>{{ $unlocated }}</td><td><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',0) }}">Ver equipos</a></td></tr>

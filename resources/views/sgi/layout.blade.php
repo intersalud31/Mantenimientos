@@ -10,6 +10,8 @@
     <style>
         body.sgi .sgi-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
         body.sgi fieldset[data-space-plan-fields] {border:0;padding:0;margin:0;min-width:0}
+        body.sgi .sgi-plan-toggle {display:inline-flex;align-items:center;gap:10px;width:fit-content;margin-top:18px;cursor:pointer}
+        body.sgi .sgi-plan-toggle input {appearance:auto;width:18px;height:18px;min-width:18px;min-height:18px;margin:0;padding:0;flex:none;accent-color:#2563eb}
         body.sgi [hidden] {display:none !important}
         body.sgi .sgi-grid > .card {margin:0 !important}
         body.sgi label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
@@ -68,6 +70,8 @@ document.addEventListener('change', event => {
     if (event.target.matches('[data-space-with-plan]')) {
         const fields=event.target.form.querySelector('[data-space-plan-fields]');
         fields.disabled=!event.target.checked;fields.hidden=!event.target.checked;
+        const scope=event.target.form.querySelector('[data-sgi-plan-scope]');
+        if(scope) scope.value=event.target.checked ? 'row' : 'element';
     }
     if(event.target.matches('[data-space-select]')) {
         const option=event.target.selectedOptions[0];const form=event.target.form;

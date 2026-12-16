@@ -78,6 +78,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::post('/spaces', [\App\Http\Controllers\Sgi\SpaceController::class, 'store'])->middleware('can:sgi.plan')->name('sgi.spaces.store');
     Route::get('/space-assets/{id}', [\App\Http\Controllers\Sgi\SpaceController::class, 'element'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.spaces.element');
     Route::post('/space-assets/{id}/move', [\App\Http\Controllers\Sgi\SpaceController::class, 'move'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.move');
+    Route::post('/space-assets/{id}/quantity', [\App\Http\Controllers\Sgi\SpaceController::class, 'updateQuantity'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.quantity');
     Route::get('/', [\App\Http\Controllers\Sgi\PlanningController::class, 'index'])->middleware('can:sgi.read')->name('sgi.index');
     Route::middleware('can:sgi.plan')->group(function () {
         Route::post('/elements', [\App\Http\Controllers\Sgi\PlanningController::class, 'element'])->name('sgi.elements.save');

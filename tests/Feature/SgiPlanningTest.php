@@ -50,6 +50,122 @@ final class SgiPlanningTest extends TestCase
             'name'=>'Aire acondicionado','quantity'=>1,'reason'=>'Alta de prueba','with_plan'=>0];
     }
 
+    public function test_space_adjusts_group_quantity_without_changing_plan_or_history(): void
+    {
+        $space=$this->newSpace('Sala Bomsai de prueba');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),[
+            'entry_kind'=>'group','unit_count'=>1,'name'=>'Sillas','quantity'=>11,
+        ]))[0];
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>10]));
+        $plans=DB::table('sgi_plans')->get()->toJson();
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Ajustar cantidad');
+        $this->get(route('sgi.spaces.element',$id))->assertOk()->assertSee('Cantidad física actual: 11');
+        $input=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'version'=>1,'quantity'=>10,'reason'=>'Una silla fue retirada'];
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertRedirect(route('sgi.spaces.element',$id))->assertSessionHasNoErrors();
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertSessionHasNoErrors();
+        self::assertSame(10,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+        self::assertSame($plans,DB::table('sgi_plans')->get()->toJson());
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','element.quantity_adjusted')->count());
+
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['version']=2;$input['quantity']=9;
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertSessionHasErrors('quantity');
+        self::assertSame(10,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+        self::assertSame(0,DB::table('sgi_space_operations')->where('request_id',$input['request_id'])->count());
+        $input['quantity']=12;
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertSessionHasNoErrors();
+        self::assertSame(12,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['quantity']=13;
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertSessionHasErrors('quantity');
+        $this->actingAs(User::findOrFail(2));
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertForbidden();
+        self::assertSame(12,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+    }
+
+    public function test_space_quantity_adjustment_rejects_individual_equipment(): void
+    {
+        $space=$this->newSpace('Sala individual');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]))[0];
+        $this->get(route('sgi.spaces.element',$id))->assertOk()->assertDontSee('Ajustar cantidad del conjunto');
+        $this->post(route('sgi.spaces.quantity',$id),[
+            'request_id'=>(string)\Illuminate\Support\Str::uuid(),'version'=>1,'quantity'=>2,'reason'=>'Intento inválido',
+        ])->assertSessionHasErrors('quantity');
+        self::assertSame(1,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+    }
+
+    public function test_space_form_adds_equipment_without_requiring_a_plan(): void
+    {
+        $space=$this->newSpace('Sala sin plan');
+        $response=$this->get(route('sgi.spaces.show',$space))->assertOk();
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent());
+        $xpath=new \DOMXPath($dom);
+        self::assertSame('space',$xpath->query('//form[@data-sgi-form]//input[@name="scope"]')->item(0)?->getAttribute('value'));
+        self::assertSame(1,$xpath->query('//fieldset[@data-space-plan-fields][@disabled]')->length);
+        self::assertSame(0,$xpath->query('//input[@data-space-with-plan][@checked]')->length);
+
+        $this->post(route('sgi.schedule.save'),$this->spaceInput($space)+['scope'=>'space'])->assertRedirect(route('sgi.spaces.show',$space))->assertSessionHasNoErrors();
+        self::assertSame(3,DB::table('sgi_elements')->count());
+        self::assertSame(0,DB::table('sgi_plans')->count());
+        self::assertSame(0,DB::table('sgi_activities')->count());
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado');
+    }
+
+    public function test_unplanned_equipment_can_be_edited_without_a_plan_then_planned_separately(): void
+    {
+        $space=$this->newSpace('Sala opcional');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]))[0];
+        $response=$this->get(route('sgi.index',['element_edit'=>$id]))->assertOk()
+            ->assertSee('Cantidad del plan')->assertDontSee('Inventario:');
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent());
+        $xpath=new \DOMXPath($dom);
+        self::assertSame('element',$xpath->query('//div[@data-user-create-modal]//input[@name="scope"]')->item(0)?->getAttribute('value'));
+        self::assertSame(1,$xpath->query('//div[@data-user-create-modal]//fieldset[@data-space-plan-fields][@disabled]')->length);
+
+        $this->post(route('sgi.schedule.save'),['scope'=>'element','id'=>$id,'version'=>1,'name'=>'Equipo sin plan editado','active'=>1])
+            ->assertSessionHasNoErrors();
+        self::assertSame(0,DB::table('sgi_plans')->count());
+        $this->post(route('sgi.schedule.save'),['scope'=>'row','id'=>$id,'version'=>2,'name'=>'Equipo sin plan editado',
+            'active'=>1,'plan_version'=>0,'plan_active'=>1,'intervention'=>'Inspección','frequency'=>'monthly',
+            'anchor'=>'2026-12-01','document_policy'=>'optional'])->assertSessionHasNoErrors();
+        self::assertSame(1,DB::table('sgi_plans')->count());
+        self::assertSame(1,(int)DB::table('sgi_plans')->value('quantity'));
+    }
+
+    public function test_cronograma_cannot_create_inventory_or_change_its_kind_or_quantity(): void
+    {
+        $space=$this->newSpace('Sala inventario');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]))[0];
+        $before=DB::table('sgi_elements')->where('id',$id)->first();
+        $base=['scope'=>'element','id'=>$id,'version'=>$before->version,'name'=>'Equipo revisado','active'=>1];
+
+        $this->post(route('sgi.schedule.save'),['scope'=>'element','version'=>0,'name'=>'Alta indebida','mode'=>'individual','quantity'=>1,'active'=>1])
+            ->assertSessionHasErrors('id');
+        $this->post(route('sgi.schedule.save'),$base+['quantity'=>2])->assertSessionHasErrors('quantity');
+        $this->post(route('sgi.schedule.save'),$base+['mode'=>'quantity'])->assertSessionHasErrors('mode');
+        self::assertSame(1,DB::table('sgi_elements')->count());
+        self::assertSame((array)$before,(array)DB::table('sgi_elements')->where('id',$id)->first());
+
+        $this->post(route('sgi.schedule.save'),$base)->assertSessionHasNoErrors();
+        $after=DB::table('sgi_elements')->where('id',$id)->first();
+        self::assertSame('Equipo revisado',$after->name);
+        self::assertSame($before->mode,$after->mode);
+        self::assertSame($before->quantity,$after->quantity);
+        self::assertSame($before->space_id,$after->space_id);
+    }
+
+    public function test_unlocated_assets_show_original_location_and_can_be_searched_without_assigning_spaces(): void
+    {
+        $id=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),[
+            'area_process'=>'Oficina CAAS','location'=>'Sede Norte',
+        ]));
+
+        $this->get(route('sgi.spaces.index'))->assertOk()->assertSee('1 registros sin espacio asignado');
+        $this->get(route('sgi.spaces.show',[0,'q'=>'sede norte']))->assertOk()
+            ->assertSee('Oficina CAAS')->assertSee('Sede Norte')->assertSee('Revisar y asignar');
+        self::assertSame(0,$this->spaces()->detail(Auth::guard(),0,'otra sede')['spaceElements']->count());
+        self::assertNull(DB::table('sgi_elements')->where('id',$id)->value('space_id'));
+        self::assertSame(0,DB::table('sgi_space_movements')->count());
+    }
+
     public function test_spaces_bulk_units_share_catalog_and_keep_independent_identity_without_duplicate_requests(): void
     {
         $space=$this->newSpace('Sala de prueba');$input=$this->spaceInput($space);
@@ -843,9 +959,14 @@ final class SgiPlanningTest extends TestCase
 
     public function test_complete_row_http_save_is_atomic_and_edit_fields_are_in_the_same_form(): void
     {
-        $p=$this->element()+['plan_version'=>0,'plan_active'=>1,'intervention'=>'Inspección',
+        $space=$this->newSpace('Sala de cronograma');
+        $elementId=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),[
+            'entry_kind'=>'group','unit_count'=>1,'quantity'=>2,
+        ]))[0];
+        $initialAuditCount=DB::table('sgi_planning_audit')->count();
+        $p=array_replace($this->element(),['id'=>$elementId,'version'=>1,'plan_version'=>0,'plan_active'=>1,'intervention'=>'Inspección',
             'responsible'=>'Seguimiento sintético','responsible_process'=>'Proceso sintético',
-            'provider_personnel'=>'Proveedor sintético','frequency'=>'monthly','anchor'=>'2026-01-01','document_policy'=>'optional'];
+            'provider_personnel'=>'Proveedor sintético','frequency'=>'monthly','anchor'=>'2026-01-01','document_policy'=>'optional']);
         $this->post(route('sgi.schedule.save'),$p)->assertRedirect()->assertSessionHasNoErrors();
         $element=DB::table('sgi_elements')->first(); $plan=DB::table('sgi_plans')->first();
         self::assertSame(2,(int)$plan->quantity);
@@ -854,12 +975,12 @@ final class SgiPlanningTest extends TestCase
         foreach (['intervention','responsible_process','provider_personnel','frequency'] as $field) {
             self::assertSame(1,$xpath->query('//div[@data-user-create-modal]//form//*[@name="'.$field.'"]')->length);
         }
-        $p+=['id'=>$element->id,'plan_id'=>$plan->id]; $p['version']=1; $p['plan_version']=1;
+        $p['plan_id']=$plan->id; $p['version']=2; $p['plan_version']=1;
         $p['name']='No debe guardarse'; $p['intervention']='Inválido';
         $this->post(route('sgi.schedule.save'),$p)->assertSessionHasErrors();
         self::assertSame($element->name,DB::table('sgi_elements')->value('name'));
         self::assertSame(1,DB::table('sgi_plans')->count());
-        self::assertSame(2,DB::table('sgi_planning_audit')->count());
+        self::assertSame($initialAuditCount+2,DB::table('sgi_planning_audit')->count());
         $this->actingAs(User::findOrFail(2));
         $this->post(route('sgi.schedule.save'),$p)->assertForbidden();
     }

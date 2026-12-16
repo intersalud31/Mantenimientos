@@ -29,7 +29,7 @@ final class SpaceService
         abort_unless($space,404);
         $needle=mb_strtolower(trim($search),'UTF-8');
         $data['spaceElements']=$data['elements']->filter(function ($e) use ($id,$needle) {
-            return (int)$e->space_id===$id && ($needle==='' || str_contains(mb_strtolower($e->name.' '.$e->code.' SGI-'.str_pad((string)$e->id,6,'0',STR_PAD_LEFT),'UTF-8'),$needle));
+            return (int)$e->space_id===$id && ($needle==='' || str_contains(mb_strtolower($e->name.' '.$e->code.' '.$e->area_process.' '.$e->location.' SGI-'.str_pad((string)$e->id,6,'0',STR_PAD_LEFT),'UTF-8'),$needle));
         });
         return $data+['space'=>$space];
     }
@@ -106,6 +106,33 @@ final class SpaceService
                 'request_id'=>$v['request_id'],'created_at'=>now()]);
             $this->audit('element.moved',(string)$elementId,$actor,$element,$values+['movement_id'=>$id],$v['reason']);
             return $id;
+        });
+    }
+
+    public function updateQuantity(Guard $guard, int $elementId, array $input): int
+    {
+        $v=Validator::make($input,[
+            'request_id'=>['required','uuid'],'version'=>['required','integer','min:1'],
+            'quantity'=>['required','integer','min:1','max:1000000'],
+            'reason'=>['required','string','max:1000'],
+        ])->validate();
+        $v['reason']=trim($v['reason']);
+        if ($v['reason']==='') throw new DomainException('Indica el motivo del ajuste.');
+
+        return $this->mutate($guard,'element.quantity_adjusted',$v+['element_id'=>$elementId],function ($actor) use ($elementId,$v) {
+            $element=$this->db->table('sgi_elements')->where('id',$elementId)->lockForUpdate()->first();
+            abort_unless($element,404);
+            if (!$element->active || $element->mode!=='quantity') throw new DomainException('Solo se puede ajustar la cantidad de un conjunto activo.');
+            if ((int)$element->version!==(int)$v['version']) throw new DomainException('El conjunto cambió. Actualiza la ficha antes de ajustar la cantidad.');
+            $quantity=(int)$v['quantity'];
+            if ($quantity===(int)$element->quantity) throw new DomainException('La cantidad nueva debe ser distinta de la actual.');
+            if ($this->db->table('sgi_plans')->where('element_id',$elementId)->where('quantity','>',$quantity)->exists()) {
+                throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes. Revisa los planes primero.');
+            }
+            $values=['quantity'=>$quantity,'version'=>(int)$element->version+1];
+            $this->db->table('sgi_elements')->where('id',$elementId)->update($values);
+            $this->audit('element.quantity_adjusted',(string)$elementId,$actor,$element,$values,$v['reason']);
+            return $quantity;
         });
     }
 

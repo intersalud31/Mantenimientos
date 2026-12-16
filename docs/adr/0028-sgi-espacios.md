@@ -18,4 +18,6 @@ Antes de aplicar el esquema y la conciliación a la base local se creó un respa
 
 ## Límites de esta etapa
 
+Los conjuntos activos (`mode=quantity`) pueden ajustar su cantidad física desde su ficha en Espacios. El ajuste exige permiso `sgi.plan`, motivo, versión vigente e identificador idempotente; se registra en la auditoría y no modifica planes, actividades, ejecuciones ni instantáneas históricas. Una reducción se rechaza si queda por debajo de la cantidad de cualquier plan asociado. Los registros individuales y las intervenciones del espacio conservan cantidad uno; para añadir un equipo individual se crea otra identidad, no se aumenta su cantidad.
+
 La ficha permite revisar las actividades pendientes de un traslado; no modifica sus fechas ni recalcula cantidades. La vista del espacio muestra registros, no los duplica al existir varios planes. Las referencias históricas a ubicaciones originales siguen disponibles. La interfaz comparte el formulario y los campos de plan del Cronograma; la creación de varias unidades se comprueba en la base de pruebas aislada antes de utilizarla con datos reales.

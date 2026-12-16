@@ -3,6 +3,16 @@
 @section('content')
 <section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">Identificador SGI: SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }}@if($element->code) · Código físico: {{ $element->code }}@endif</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver al espacio</a></section>
 <section class="card panel-card"><h2 class="panel-section-title">Ubicación actual</h2><p>{{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin espacio asignado' }}</p><div class="sgi-actions"><a class="btn btn-ghost" href="{{ route('sgi.elements.observations',$element->id) }}">Observaciones e historial</a>@can('sgi.plan')<a class="btn btn-ghost" href="{{ route('sgi.index',['element_edit'=>$element->id]) }}#element-form">Editar equipo/activo</a>@endcan</div></section>
+@can('sgi.plan')@if($element->active && $element->mode==='quantity')
+<section class="card panel-card" id="quantity"><details open><summary>Ajustar cantidad del conjunto</summary>
+<p class="muted">Cantidad física actual: {{ $element->quantity }}. Este ajuste no cambia los planes ni las actividades anteriores. La cantidad nueva no puede quedar por debajo del alcance de un plan.</p>
+<form method="post" action="{{ route('sgi.spaces.quantity',$element->id) }}" data-sgi-form>@csrf
+<input type="hidden" name="request_id" value="{{ old('request_id',(string)\Illuminate\Support\Str::uuid()) }}"><input type="hidden" name="version" value="{{ $element->version }}">
+<div class="sgi-grid"><label>Nueva cantidad física<input type="number" name="quantity" min="1" max="1000000" required value="{{ old('quantity',$element->quantity) }}"></label>
+<label>Motivo del ajuste<input name="reason" required maxlength="1000" value="{{ old('reason') }}" placeholder="Alta o retiro de unidades"></label></div>
+<div class="sgi-actions"><button type="submit" class="btn btn-primary">Guardar ajuste</button></div>
+</form></details></section>
+@endif @endcan
 <section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Planes de intervención</h2></div><div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Intervención</th><th>Frecuencia</th><th>Inicio</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>
 @forelse($plans->where('element_id',$element->id) as $plan)<tr><td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan->intervention] ?? $plan->intervention }}</td><td>{{ \App\Services\Sgi\PlanningOptions::label(json_decode($plan->rule,true)) }}</td><td>{{ \Carbon\Carbon::parse($plan->anchor)->format('d/m/Y') }}</td><td>{{ $plan->quantity }}</td><td>{{ $plan->active ? 'Activo' : 'Inactivo' }}</td></tr>@empty<tr><td colspan="5" class="muted">Sin plan definido.</td></tr>@endforelse
 </tbody></table></div></section>

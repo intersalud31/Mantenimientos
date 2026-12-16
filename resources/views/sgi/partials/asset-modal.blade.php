@@ -2,6 +2,7 @@
 <div class="user-modal-shell" data-user-create-modal @if($elementEdit || old('mode') || old('entry_kind')) aria-hidden="false" @else hidden aria-hidden="true" @endif>
 <div class="user-modal-backdrop" data-user-create-close></div><div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="sgi-asset-title" tabindex="-1"><div class="user-modal-header"><h2 id="sgi-asset-title">{{ $elementEdit ? 'Editar equipo/activo' : 'Añadir equipo/activo' }}</h2><button class="btn btn-ghost" type="button" data-user-create-close>Cerrar</button></div>
     <form method="post" action="{{ route('sgi.schedule.save') }}" data-sgi-form>@csrf
+        <input type="hidden" name="scope" value="{{ $spaceContext ? 'space' : (($planEdit || old('with_plan')) ? 'row' : 'element') }}" @unless($spaceContext) data-sgi-plan-scope @endunless>
         <input type="hidden" name="id" value="{{ $elementEdit?->id }}"><input type="hidden" name="version" value="{{ $elementEdit?->version ?? 0 }}">
         <input type="hidden" name="plan_id" value="{{ $planEdit?->id }}"><input type="hidden" name="plan_version" value="{{ $planEdit?->version ?? 0 }}">
         @if($spaceContext)
@@ -20,18 +21,17 @@
             <label data-space-unit-count>Unidades a registrar<input type="number" name="unit_count" min="1" max="100" required value="{{ old('unit_count',1) }}"></label>
             <label data-space-group-quantity @if(old('entry_kind')!=='group') hidden @endif>Cantidad del conjunto<input type="number" name="quantity" min="1" max="1000000" value="{{ old('quantity',1) }}" @disabled(old('entry_kind')!=='group')></label>
             @else
-            <label>Tipo de inventario<select name="mode">@foreach(['individual'=>'Individual','quantity'=>'Agrupación por cantidad','space'=>'Espacio físico'] as $value=>$label)<option value="{{ $value }}" @selected(old('mode',$elementEdit?->mode)===$value)>{{ $label }}</option>@endforeach</select></label>
-            <label>Cantidad de inventario<input type="number" name="quantity" min="1" max="1000000" required value="{{ old('quantity',$elementEdit?->quantity ?? 1) }}"></label>
+            <p class="mini">Tipo y cantidad del inventario se gestionan desde Espacios.</p>
             <label>Estado<select name="active"><option value="1" @selected(old('active',$elementEdit?->active ?? 1)==1)>Activo</option><option value="0" @selected(old('active',$elementEdit?->active ?? 1)==0)>Inactivo</option></select></label>
             @endif
         </div>
-        @if($spaceContext)
-        <label class="sgi-actions"><span><input type="checkbox" name="with_plan" value="1" data-space-with-plan @checked(old('with_plan'))> Definir plan de intervención</span></label>
+        @if($spaceContext || !$planEdit)
+        <label class="sgi-plan-toggle"><input type="checkbox" name="with_plan" value="1" data-space-with-plan @checked(old('with_plan'))><span>Definir plan de intervención</span></label>
         <fieldset data-space-plan-fields @disabled(!old('with_plan')) @if(!old('with_plan')) hidden @endif>
         @endif
         <h3>Mantenimiento / Inspección del activo</h3>
         @include('sgi.plan-fields',['includeElement'=>false,'quantityField'=>'plan_quantity','planActiveField'=>'plan_active'])
-        @if($spaceContext)</fieldset>@endif
+        @if($spaceContext || !$planEdit)</fieldset>@endif
         <label>Motivo (opcional)<input name="reason" maxlength="1000" value="{{ old('reason') }}"></label>
-        <div class="sgi-actions"><button class="btn btn-primary" type="submit" name="scope" value="{{ $spaceContext ? 'space' : 'row' }}">Guardar equipo/activo</button>@if($elementEdit)<a href="{{ route('sgi.index') }}#elements">Cancelar edición</a>@endif</div>
+        <div class="sgi-actions"><button class="btn btn-primary" type="submit">Guardar equipo/activo</button>@if($elementEdit)<a href="{{ route('sgi.index') }}#elements">Cancelar edición</a>@endif</div>
     </form></div></div>
