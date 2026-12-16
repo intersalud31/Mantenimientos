@@ -18,7 +18,7 @@ final class PlanningService
     {
         return $this->access->authorized($guard, 'sgi.read', function () {
             $data=[
-            'elements' => $this->db->table('sgi_elements')->orderBy('id')->get(),
+            'elements' => $this->db->table('sgi_elements')->orderBy('name')->orderBy('area_process')->orderBy('id')->get(),
             'plans' => $this->db->table('sgi_plans')->orderBy('id')->get(),
             'proposals' => $this->db->table('sgi_proposals')->orderByDesc('created_at')->limit(20)->get(['id','year','status','version']),
             ];
