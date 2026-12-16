@@ -34,6 +34,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
     Route::get('/panel/configuracion/tecnicos', [PanelController::class, 'configuracion'])->name('panel.configuracion.tecnicos');
     Route::get('/panel/configuracion/estados', [PanelController::class, 'configuracion'])->name('panel.configuracion.estados');
+    Route::get('/panel/configuracion/equipos', [PanelController::class, 'administrarEquipos'])->middleware('can:manage-equipment-state')->name('panel.configuracion.equipos');
     Route::get('/panel/configuracion/buscar', [PanelController::class, 'buscarUsuarioConfiguracion'])->name('panel.configuracion.buscar');
     Route::get('/panel/notificaciones/vencidos', [PanelController::class, 'notificacionesVencidos'])->name('panel.notificaciones.vencidos');
     Route::get('/panel/notificaciones/proximos', [PanelController::class, 'notificacionesProximos'])->name('panel.notificaciones.proximos');
@@ -44,7 +45,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/evidencia/{mantenimientoId}', [PanelController::class, 'evidenciaPdf'])->name('panel.evidencia.pdf');
     Route::post('/panel/usuarios/crear', [PanelController::class, 'crearUsuario'])->name('panel.usuarios.crear');
     Route::post('/panel/usuarios/actualizar', [PanelController::class, 'actualizarUsuario'])->name('panel.usuarios.actualizar');
-    Route::post('/panel/usuarios/estado', [PanelController::class, 'cambiarEstadoUsuario'])->name('panel.usuarios.estado');
+    Route::post('/panel/usuarios/estado', [PanelController::class, 'cambiarEstadoUsuario'])->middleware('can:manage-equipment-state')->name('panel.usuarios.estado');
     Route::post('/panel/usuarios/eliminar', [PanelController::class, 'eliminarUsuario'])->name('panel.usuarios.eliminar');
     Route::post('/panel/proximos/programar', [PanelController::class, 'programarProximo'])->name('panel.proximos.programar');
     Route::post('/panel/programados/hecho', [PanelController::class, 'marcarProgramadoComoHecho'])->name('panel.programados.hecho');
