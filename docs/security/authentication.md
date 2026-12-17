@@ -4,6 +4,11 @@
 
 La autenticacion utiliza el modelo `App\Models\User`, configurado con la tabla legacy `usuarios_sistema`. El campo de contrasena real es `password_hash`; el modelo adapta este campo mediante `getAuthPassword()`.
 
+Las cuentas creadas desde Configuración / Cuentas de acceso usan esta misma tabla y
+este mismo login. Se guardan activas con un hash de Laravel; las cuentas no se
+registran como personas responsables del inventario. Su alcance de módulos se
+determina por el rol TI y las asignaciones RBAC SGI existentes. Véase ADR 0029.
+
 ## Flujo de login
 
 `AuthController@store` valida `correo` y `password`, normaliza el correo a minusculas y consulta `usuarios_sistema`. Solo continua si el usuario existe, tiene `estado = 1` y `password_hash` contiene un hash reconocido por PHP. La contrasena se verifica con `Hash::check`.

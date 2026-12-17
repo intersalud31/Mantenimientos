@@ -40,24 +40,30 @@ final class EquipoAdministracionTest extends TestCase
         return ['usuario_id'=>$this->equipment,'nuevo_estado'=>0,'estado_esperado'=>1,'confirmar_estado'=>1];
     }
 
-    public function test_admin_y_superadmin_pueden_consultar_y_otro_rol_no(): void
+    public function test_solo_superadmin_puede_cambiar_estado_y_la_pantalla_independiente_no_existe(): void
     {
-        foreach (['admin','administrador','superadmin'] as $role) {
+        foreach (['admin','administrador'] as $role) {
             DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>$role]);
             $this->actingAs(User::findOrFail($this->actor));
-            $this->get(route('panel.configuracion.equipos'))->assertOk()->assertSee('Activación de equipos');
+            $this->get(route('panel.usuarios',['q_usuarios'=>'ADMIN-997701']))->assertOk()->assertDontSee('Desactivar equipo');
+            $this->post(route('panel.usuarios.estado'),$this->payload())->assertForbidden();
         }
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail($this->actor));
+        $this->get(route('panel.usuarios',['q_usuarios'=>'ADMIN-997701']))->assertOk()->assertSee('Desactivar equipo');
+        $this->get('/panel/configuracion/equipos')->assertRedirect(route('panel.usuarios',['estado_usuario'=>'all']));
         DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'usuario']);
         $this->actingAs(User::findOrFail($this->actor));
-        $this->get(route('panel.configuracion.equipos'))->assertForbidden();
         $this->post(route('panel.usuarios.estado'),$this->payload())->assertForbidden();
         self::assertSame(1,(int)DB::table('usuarios')->where('id',$this->equipment)->value('estado_usuario'));
-        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'admin','estado'=>0]);
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin','estado'=>0]);
         $this->post(route('panel.usuarios.estado'),$this->payload())->assertForbidden();
     }
 
     public function test_revocacion_se_revalida_en_base_y_sin_confirmacion_no_cambia(): void
     {
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail($this->actor));
         $payload=$this->payload();unset($payload['confirmar_estado']);
         $this->post(route('panel.usuarios.estado'),$payload)->assertSessionHasErrors('confirmar_estado');
         DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'usuario']);
@@ -68,15 +74,20 @@ final class EquipoAdministracionTest extends TestCase
 
     public function test_activacion_auditada_sin_modificar_mantenimiento_y_reintento_idempotente(): void
     {
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail($this->actor));
         $before=(array)DB::table('usuarios')->where('id',$this->equipment)->first();
         $maintenance=DB::table('mantenimientos')->orderBy('id')->get()->toJson();
-        $this->post(route('panel.usuarios.estado'),$this->payload())->assertRedirect(route('panel.configuracion.equipos'));
+        $assignments=Schema::hasTable('ti_equipo_asignaciones') ? DB::table('ti_equipo_asignaciones')->orderBy('id')->get()->toJson() : null;
+        $this->post(route('panel.usuarios.estado'),$this->payload())->assertRedirect(route('panel.usuarios'));
+        $this->get(route('panel.usuarios',['q_usuarios'=>'ADMIN-997701','estado_usuario'=>'0']))->assertOk()->assertSee('Activar equipo');
         $this->post(route('panel.usuarios.estado'),$this->payload())->assertRedirect();
         $after=(array)DB::table('usuarios')->where('id',$this->equipment)->first();
         self::assertSame(0,(int)$after['estado_usuario']);
         unset($before['estado_usuario'],$before['updated_at'],$after['estado_usuario'],$after['updated_at']);
         self::assertSame($before,$after);
         self::assertSame($maintenance,DB::table('mantenimientos')->orderBy('id')->get()->toJson());
+        if ($assignments!==null) self::assertSame($assignments,DB::table('ti_equipo_asignaciones')->orderBy('id')->get()->toJson());
         self::assertSame(1,DB::table('ti_equipo_observaciones')->where('equipo_id',$this->equipment)->count());
         $this->post(route('panel.usuarios.estado'),['usuario_id'=>$this->equipment,'nuevo_estado'=>1,'estado_esperado'=>0,'confirmar_estado'=>1])->assertRedirect();
         self::assertSame(1,(int)DB::table('usuarios')->where('id',$this->equipment)->value('estado_usuario'));
@@ -85,6 +96,8 @@ final class EquipoAdministracionTest extends TestCase
 
     public function test_fallo_de_bitacora_revierte_el_estado(): void
     {
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail($this->actor));
         $fail=true;
         DB::listen(function ($query) use (&$fail): void {
             if ($fail && str_starts_with(strtolower($query->sql),'insert into `ti_equipo_observaciones`')) throw new \RuntimeException('Injected audit failure');
@@ -96,10 +109,14 @@ final class EquipoAdministracionTest extends TestCase
         self::assertSame(0,DB::table('ti_equipo_observaciones')->where('equipo_id',$this->equipment)->count());
     }
 
-    public function test_inventario_solo_muestra_acciones_de_ficha_y_edicion(): void
+    public function test_inventario_muestra_acciones_y_confirmacion_solo_al_superadmin(): void
     {
         $this->get(route('panel.usuarios',['q_usuarios'=>'ADMIN-997701']))->assertOk()
             ->assertSee('Ver ficha del equipo')->assertSee('Editar equipo')
-            ->assertDontSee('Desactivar computador')->assertDontSee('Desactivar equipo');
+            ->assertDontSee('Desactivar equipo');
+        DB::table('usuarios_sistema')->where('id',$this->actor)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail($this->actor));
+        $this->get(route('panel.usuarios',['q_usuarios'=>'ADMIN-997701']))->assertOk()
+            ->assertSee('Desactivar equipo')->assertSee('¿Confirmas desactivar el equipo con código de activo 997701?');
     }
 }

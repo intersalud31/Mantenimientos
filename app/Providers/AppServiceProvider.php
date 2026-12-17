@@ -28,7 +28,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
         View::composer('panel.partials.topbar-saas', function ($view): void {
-            if (($view->getData()['module'] ?? 'ti') === 'sgi') {
+            if (in_array($view->getData()['module'] ?? 'ti', ['sgi', 'config'], true)) {
                 return;
             }
             $periodo = app(SemestreService::class)->desdeRequest(request());

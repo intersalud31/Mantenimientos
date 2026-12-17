@@ -19,7 +19,6 @@
         $userAsyncActions = [
             parse_url(route('panel.usuarios.crear'), PHP_URL_PATH),
             parse_url(route('panel.usuarios.actualizar'), PHP_URL_PATH),
-            parse_url(route('panel.usuarios.estado'), PHP_URL_PATH),
         ];
     @endphp
     <main class="wrap" data-users-async='@json($userAsyncActions)'>
@@ -68,9 +67,7 @@
 
             $editarId = (int) ($usuarioEdicion['id'] ?? 0);
             $busquedaActual = $busqueda ?? '';
-            $estadoUsuarioFiltro = isset($estadoUsuarioFiltro) && ($estadoUsuarioFiltro === 0 || $estadoUsuarioFiltro === 1)
-                ? (int) $estadoUsuarioFiltro
-                : null;
+            $estadoUsuarioFiltro = $estadoUsuarioFiltro ?? null;
             $placeholderUsuarios = html_entity_decode('Nombre, c&oacute;digo de activo, serial o &aacute;rea', ENT_QUOTES, 'UTF-8');
             $abrirCrearUsuario = old('form_context') === 'crear_usuario';
             $fechaBaseCrear = old('fecha_ultimo_mantenimiento_base', '');
@@ -145,9 +142,6 @@
                             <option value="disponible" @selected(($asignacionFiltro ?? '')==='disponible')>Disponibles</option>
                         </select>
                     </label>
-                    @if ($estadoUsuarioFiltro !== null)
-                        <input type="hidden" name="estado_usuario" value="{{ $estadoUsuarioFiltro }}">
-                    @endif
                 </x-slot:hidden>
             </x-panel.live-search>
         </section>

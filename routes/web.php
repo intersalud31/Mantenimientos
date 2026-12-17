@@ -34,7 +34,8 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
     Route::get('/panel/configuracion/tecnicos', [PanelController::class, 'configuracion'])->name('panel.configuracion.tecnicos');
     Route::get('/panel/configuracion/estados', [PanelController::class, 'configuracion'])->name('panel.configuracion.estados');
-    Route::get('/panel/configuracion/equipos', [PanelController::class, 'administrarEquipos'])->middleware('can:manage-equipment-state')->name('panel.configuracion.equipos');
+    Route::get('/panel/configuracion/equipos', fn () => redirect()->route('panel.usuarios', ['estado_usuario' => 'all']))
+        ->name('panel.configuracion.equipos');
     Route::get('/panel/configuracion/buscar', [PanelController::class, 'buscarUsuarioConfiguracion'])->name('panel.configuracion.buscar');
     Route::get('/panel/notificaciones/vencidos', [PanelController::class, 'notificacionesVencidos'])->name('panel.notificaciones.vencidos');
     Route::get('/panel/notificaciones/proximos', [PanelController::class, 'notificacionesProximos'])->name('panel.notificaciones.proximos');
@@ -53,6 +54,11 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::post('/panel/configuracion/preview', [PanelController::class, 'previsualizarGestionEstado'])->name('panel.configuracion.preview');
     Route::post('/panel/configuracion/gestionar', [PanelController::class, 'gestionarEstadoMantenimiento'])->name('panel.configuracion.gestionar');
     Route::post('/panel/configuracion/revertir', [PanelController::class, 'gestionarEstadoMantenimiento'])->name('panel.configuracion.revertir');
+});
+
+Route::middleware(['auth', 'can:manage-access-accounts'])->group(function () {
+    Route::get('/configuracion/cuentas', [\App\Http\Controllers\AccountAdministrationController::class, 'index'])->name('panel.configuracion.cuentas');
+    Route::post('/configuracion/cuentas', [\App\Http\Controllers\AccountAdministrationController::class, 'store'])->name('panel.configuracion.cuentas.store');
 });
 
 // SGI security administration remains independent from operational planning.

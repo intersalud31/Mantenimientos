@@ -16,6 +16,9 @@ final class SgiAccess
     public function permissions(User $user): array
     {
         if (!$user->getAuthIdentifier()) return [];
+        $identity = $this->db->table('usuarios_sistema')->where('id', $user->getAuthIdentifier())->first(['estado', 'rol']);
+        if (!$identity || (int) $identity->estado !== 1) return [];
+        if (strtolower(trim((string) $identity->rol)) === 'superadmin') return self::PERMISSIONS;
         return $this->db->table('sgi_user_roles as m')
             ->join('usuarios_sistema as u', 'u.id', '=', 'm.user_id')
             ->join('sgi_role_permissions as p', 'p.role_id', '=', 'm.role_id')

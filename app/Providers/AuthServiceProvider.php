@@ -63,7 +63,11 @@ class AuthServiceProvider extends ServiceProvider
             return $this->esAdministrador($user);
         });
         Gate::define('manage-equipment-state', fn (User $user): bool =>
-            (int)$user->estado === 1 && $this->esAdministrador($user));
+            (int)$user->estado === 1 && strtolower(trim((string)$user->rol)) === 'superadmin');
+        Gate::define('manage-access-accounts', fn (User $user): bool =>
+            (int)$user->estado===1 && ($this->esAdministrador($user)
+                || (\Illuminate\Support\Facades\Schema::hasTable('sgi_user_roles')
+                    && app(\App\Security\Sgi\SgiAccess::class)->allows($user,'sgi.security.manage'))));
     }
 
     private function esAdministrador(User $user): bool

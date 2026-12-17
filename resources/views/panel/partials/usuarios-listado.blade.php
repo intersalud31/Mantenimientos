@@ -6,13 +6,16 @@
         : (is_array($usuariosObjeto) ? $usuariosObjeto : []);
 
     $sinArea = html_entity_decode('Sin &aacute;rea', ENT_QUOTES, 'UTF-8');
-    $usuariosAgrupados = collect($usuariosFuente)
+    $usuariosAgrupados = collect($usuariosFuente)->filter(fn ($fila) => (int) ($fila['estado_usuario'] ?? 1) === 1)
         ->groupBy(function ($fila) use ($sinArea) {
             $area = trim((string) ($fila['area_nombre'] ?? $sinArea));
 
             return $area !== '' ? $area : $sinArea;
         })
         ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE);
+    $desactivados = collect($usuariosFuente)->filter(fn ($fila) => (int) ($fila['estado_usuario'] ?? 1) === 0)
+        ->sortBy(fn ($fila) => mb_strtolower((string) ($fila['nombre'] ?? ''), 'UTF-8'))->values();
+    if ($desactivados->isNotEmpty()) $usuariosAgrupados->put('Desactivados', $desactivados);
 
     $presentarTexto = static function (?string $valor): string {
         $valor = trim((string) $valor);
@@ -36,9 +39,7 @@
     $numeroFila = is_object($usuariosObjeto) && method_exists($usuariosObjeto, 'firstItem')
         ? (int) ($usuariosObjeto->firstItem() ?? 1) - 1 : 0;
     $busquedaActual = $busqueda ?? '';
-    $estadoUsuarioFiltro = isset($estadoUsuarioFiltro) && ($estadoUsuarioFiltro === 0 || $estadoUsuarioFiltro === 1)
-        ? (int) $estadoUsuarioFiltro
-        : null;
+    $estadoUsuarioFiltro = $estadoUsuarioSeleccion ?? '1';
 @endphp
 
 <section class="card users-module-shell users-module-shell--table" id="usuarios-listado" data-panel-filter-live-target>
@@ -107,10 +108,33 @@
                                 ],
                             ];
                         @endphp
+                        @can('manage-equipment-state')
+                            @php
+                                $activo = (int) ($fila['estado_usuario'] ?? 1) === 1;
+                                $accionEstado = $activo ? 'Desactivar equipo' : 'Activar equipo';
+                                $accionesFila[] = [
+                                    'type' => 'form',
+                                    'label' => $accionEstado,
+                                    'action' => route('panel.usuarios.estado'),
+                                    'variant' => $activo ? 'danger' : '',
+                                    'confirm' => '¿Confirmas '.($activo ? 'desactivar' : 'activar').' el equipo con código de activo '.$codigoFila.'? Se conservarán su responsable, asignaciones y mantenimientos.',
+                                    'fields' => [
+                                        'usuario_id' => $fila['id'],
+                                        'nuevo_estado' => $activo ? 0 : 1,
+                                        'estado_esperado' => $activo ? 1 : 0,
+                                        'confirmar_estado' => 1,
+                                        'q_usuarios' => $busquedaActual,
+                                        'asignacion' => request('asignacion'),
+                                        'estado_usuario' => $estadoUsuarioFiltro,
+                                    ],
+                                ];
+                            @endphp
+                        @endcan
                         <tr class="user-record">
                             <td class="table-row-number">{{ ++$numeroFila }}</td>
                             <td>
                                 <span class="user-row-name">{{ $nombreFila }}</span>
+                                @if ((int) ($fila['estado_usuario'] ?? 1) === 0)<span class="estado-tabla estado-tabla-info">Inactivo</span>@endif
                             </td>
                             <td>{{ $codigoFila }}</td>
                             <td>{{ $serialFila }}</td>

@@ -19,17 +19,17 @@ class UsuarioListVisibilityTest extends TestCase
         $this->assertNotEmpty(token_get_all($compiled, TOKEN_PARSE));
     }
 
-    public function test_default_list_requests_only_active_users(): void
+    public function test_default_list_includes_all_equipment(): void
     {
-        $this->checkFilter([], 1);
+        $this->checkFilter([], null);
     }
 
     public function test_inactive_users_remain_explicitly_consultable(): void
     {
-        $this->checkFilter(['estado_usuario' => '0'], 0);
+        $this->checkFilter(['estado_usuario' => '0'], null);
     }
 
-    private function checkFilter(array $query, int $expected): void
+    private function checkFilter(array $query, ?int $expected): void
     {
         DB::shouldReceive('connection')->never();
         $repo = Mockery::mock(UsuarioRepository::class);

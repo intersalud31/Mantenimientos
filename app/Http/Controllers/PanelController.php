@@ -586,10 +586,8 @@ class PanelController extends Controller
     {
         $asignacion = $request->validate(['asignacion'=>['nullable','in:asignado,disponible']])['asignacion'] ?? null;
         $busqueda = trim((string) $request->query('q_usuarios', ''));
-        $estadoUsuarioFiltro = $request->query('estado_usuario');
-        $estadoUsuario = in_array((string) $estadoUsuarioFiltro, ['0', '1'], true)
-            ? (int) $estadoUsuarioFiltro
-            : 1;
+        $puedeGestionarEstado = \Illuminate\Support\Facades\Gate::allows('manage-equipment-state');
+        $estadoUsuario = null;
         $editarUsuarioId = (int) $request->query('editar_usuario_id', 0);
         $usuarioEdicion = $editarUsuarioId > 0 ? $repo->obtenerPorId($editarUsuarioId) : null;
 
@@ -600,6 +598,8 @@ class PanelController extends Controller
             'areas' => $repo->listarAreasActivas(),
             'busqueda' => $busqueda,
             'estadoUsuarioFiltro' => $estadoUsuario,
+            'estadoUsuarioSeleccion' => 'all',
+            'puedeGestionarEstado' => $puedeGestionarEstado,
             'nuevoUsuario' => (int) $request->query('nuevo_usuario', 0) === 1,
             'usuarioEdicion' => $usuarioEdicion,
             'editarUsuarioId' => $editarUsuarioId,
@@ -649,17 +649,6 @@ class PanelController extends Controller
         );
     }
 
-    public function administrarEquipos(Request $request, UsuarioRepository $repo): View
-    {
-        $repo->autorizarGestionEstado();
-        $v=$request->validate(['q'=>['nullable','string','max:150'],'estado_usuario'=>['nullable','in:0,1']]);
-        $estado=isset($v['estado_usuario']) ? (int)$v['estado_usuario'] : null;
-        return view('panel.equipos-administracion',[
-            'equipos'=>$repo->listarTodos($v['q'] ?? '',$estado),
-            'busqueda'=>$v['q'] ?? '', 'estadoFiltro'=>$estado,
-        ]);
-    }
-
     public function cambiarEstadoUsuario(Request $request, UsuarioRepository $repo): RedirectResponse
     {
         $repo->autorizarGestionEstado();
@@ -668,11 +657,13 @@ class PanelController extends Controller
             'nuevo_estado'=>['required','in:0,1'],
             'estado_esperado'=>['required','in:0,1'],
             'confirmar_estado'=>['accepted'],
-            'q'=>['nullable','string','max:150'],
-            'estado_usuario'=>['nullable','in:0,1'],
+            'q_usuarios'=>['nullable','string','max:150'],
+            'asignacion'=>['nullable','in:asignado,disponible'],
+            'estado_usuario'=>['nullable','in:0,1,all'],
         ]);
         $repo->cambiarEstadoUsuario((int)$data['usuario_id'],(int)$data['nuevo_estado']===1,(int)$data['estado_esperado']);
-        return redirect()->route('panel.configuracion.equipos',$request->only('q','estado_usuario'))
+        $context=$request->only('q_usuarios','asignacion');
+        return redirect()->route('panel.usuarios',$context)
             ->with('panel_message','Estado del equipo actualizado correctamente.');
     }
 

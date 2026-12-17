@@ -3,8 +3,8 @@
     if (str_starts_with((string) $currentRoute, 'sgi.spaces.')) {
         $currentRoute = 'sgi.spaces.index';
     }
-    $module = $module ?? 'ti';
-    $homeRoute = $module === 'sgi' ? 'sgi.dashboard' : 'panel.reportes';
+    $module = str_starts_with((string) $currentRoute, 'panel.configuracion.') ? 'config' : ($module ?? 'ti');
+    $homeRoute = $module === 'sgi' ? 'sgi.dashboard' : ($module === 'config' ? 'panel.configuracion.cuentas' : 'panel.reportes');
     $periodoConsulta = $periodoConsulta ?? null;
     $periodoQuery = [];
 
@@ -58,16 +58,12 @@
                 ['label' => 'Ejecutados', 'route' => 'panel.hechos', 'icon' => 'HE'],
             ],
         ],
-        [
-            'type' => 'group',
-            'label' => 'Configuraci&oacute;n',
-            'icon' => 'CF',
-            'items' => [
-                ['label' => 'T&eacute;cnicos activos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TA'],
-                ['label'=>'Activación de equipos','route'=>'panel.configuracion.equipos','icon'=>'laptop','permission'=>'manage-equipment-state'],
-                ['label' => 'Gestionar estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE'],
-            ],
-        ],
+    ];
+
+    $configSidebarEntries = [
+        ['type' => 'link', 'label' => 'Técnicos activos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TA', 'permission' => 'access-panel'],
+        ['type' => 'link', 'label' => 'Cuentas de acceso', 'route' => 'panel.configuracion.cuentas', 'icon' => 'US', 'permission' => 'manage-access-accounts'],
+        ['type' => 'link', 'label' => 'Gestionar estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE', 'permission' => 'access-panel'],
     ];
 
     $sgiSidebarEntries = [
@@ -78,7 +74,7 @@
         ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
         ['type' => 'link', 'label' => 'Ejecutados', 'route' => 'sgi.executed', 'icon' => 'HE'],
     ];
-    $sidebarEntries = $module === 'sgi' ? $sgiSidebarEntries : $tiSidebarEntries;
+    $sidebarEntries = $module === 'sgi' ? $sgiSidebarEntries : ($module === 'config' ? $configSidebarEntries : $tiSidebarEntries);
     $activeMenuLabel = '';
     $activeItemLabel = '';
     foreach ($sidebarEntries as $entry) {
@@ -128,7 +124,7 @@
     @include('panel.partials.module-switch')
     @include('panel.partials.content-presentation')
     <nav class="app-sidebar-nav" aria-label="Navegación principal">
-        @foreach (['ti' => ['label' => 'Mantenimientos TI', 'icon' => 'laptop', 'permission' => 'access-panel', 'entries' => $tiSidebarEntries], 'sgi' => ['label' => 'Mantenimiento e inspección SGI', 'icon' => 'shield', 'permission' => 'sgi.read', 'entries' => $sgiSidebarEntries]] as $sidebarModule => $moduleMenu)
+        @foreach (['ti' => ['label' => 'Mantenimientos TI', 'icon' => 'laptop', 'permission' => 'access-panel', 'entries' => $tiSidebarEntries], 'sgi' => ['label' => 'Mantenimiento e inspección SGI', 'icon' => 'shield', 'permission' => 'sgi.read', 'entries' => $sgiSidebarEntries], 'config' => ['label' => 'Configuración', 'icon' => 'CF', 'permission' => 'manage-access-accounts', 'entries' => $configSidebarEntries]] as $sidebarModule => $moduleMenu)
         @can($moduleMenu['permission'])
         <section class="app-module-group {{ $module === $sidebarModule ? 'app-module-group--active' : '' }}" data-app-module-group>
             <button type="button" class="app-module-trigger" data-app-module-toggle
@@ -141,9 +137,9 @@
                 <span class="app-module-action" data-app-module-action aria-hidden="true">{{ $module === $sidebarModule ? 'Ocultar opciones' : 'Ver opciones' }}</span>
             </button>
             <div class="app-module-panel" id="app-module-panel-{{ $sidebarModule }}" data-app-module-panel @if ($module !== $sidebarModule) hidden @endif>
-            <div class="app-nav-root-list" aria-label="Opciones {{ strtoupper($sidebarModule) }}">
+            <div class="app-nav-root-list" aria-label="Opciones {{ $moduleMenu['label'] }}">
             @foreach ($moduleMenu['entries'] as $entry)
-                @if (($entry['type'] ?? 'link') === 'link' && !empty($entry['route']) && Route::has($entry['route']))
+                @if (($entry['type'] ?? 'link') === 'link' && !empty($entry['route']) && Route::has($entry['route']) && (empty($entry['permission']) || \Illuminate\Support\Facades\Gate::allows($entry['permission'])))
                     <a
                         href="{{ $sidebarModule === 'ti' && $periodoQuery !== [] ? route($entry['route'], $periodoQuery) : route($entry['route']) }}"
                         class="app-nav-link app-nav-link--root {{ $currentRoute === $entry['route'] ? 'app-nav-link--active' : '' }}"
