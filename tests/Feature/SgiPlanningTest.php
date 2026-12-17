@@ -50,6 +50,22 @@ final class SgiPlanningTest extends TestCase
             'name'=>'Aire acondicionado','quantity'=>1,'reason'=>'Alta de prueba','with_plan'=>0];
     }
 
+    public function test_added_units_expand_active_plans_once(): void
+    {
+        $space=$this->newSpace('Sala ampliación');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),[
+            'entry_kind'=>'group','unit_count'=>1,'quantity'=>4,
+        ]))[0];
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>4]));
+        $input=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'version'=>1,'units_to_add'=>2,'reason'=>'Dos sillas nuevas'];
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('sgi.spaces.quantity',$id),$input)->assertRedirect()->assertSessionHasNoErrors();
+        self::assertSame(6,(int)DB::table('sgi_elements')->where('id',$id)->value('quantity'));
+        self::assertSame(6,(int)DB::table('sgi_plans')->where('element_id',$id)->value('quantity'));
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','plan.inventory_expanded')->count());
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado');
+    }
+
     public function test_space_adjusts_group_quantity_without_changing_plan_or_history(): void
     {
         $space=$this->newSpace('Sala Bomsai de prueba');

@@ -4,11 +4,11 @@
 <section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">Identificador SGI: SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }}@if($element->code) · Código físico: {{ $element->code }}@endif</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver al espacio</a></section>
 <section class="card panel-card"><h2 class="panel-section-title">Ubicación actual</h2><p>{{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin espacio asignado' }}</p><div class="sgi-actions"><a class="btn btn-ghost" href="{{ route('sgi.elements.observations',$element->id) }}">Observaciones e historial</a>@can('sgi.plan')<a class="btn btn-ghost" href="{{ route('sgi.index',['element_edit'=>$element->id]) }}#element-form">Editar equipo/activo</a>@endcan</div></section>
 @can('sgi.plan')@if($element->active && $element->mode==='quantity')
-<section class="card panel-card" id="quantity"><details open><summary>Ajustar cantidad del conjunto</summary>
-<p class="muted">Cantidad física actual: {{ $element->quantity }}. Este ajuste no cambia los planes ni las actividades anteriores. La cantidad nueva no puede quedar por debajo del alcance de un plan.</p>
+<section class="card panel-card" id="quantity"><details open><summary>Agregar unidades al conjunto</summary>
+<p class="muted">Cantidad física actual: {{ $element->quantity }}. Las unidades agregadas se incorporan a los planes activos para sus próximas ocurrencias. Las actividades ya programadas, confirmadas o ejecutadas conservan su alcance.</p>
 <form method="post" action="{{ route('sgi.spaces.quantity',$element->id) }}" data-sgi-form>@csrf
 <input type="hidden" name="request_id" value="{{ old('request_id',(string)\Illuminate\Support\Str::uuid()) }}"><input type="hidden" name="version" value="{{ $element->version }}">
-<div class="sgi-grid"><label>Nueva cantidad física<input type="number" name="quantity" min="1" max="1000000" required value="{{ old('quantity',$element->quantity) }}"></label>
+<div class="sgi-grid"><label>¿Cuántas unidades deseas agregar?<input type="number" name="units_to_add" min="1" max="1000000" required value="{{ old('units_to_add',1) }}"></label>
 <label>Motivo del ajuste<input name="reason" required maxlength="1000" value="{{ old('reason') }}" placeholder="Alta o retiro de unidades"></label></div>
 <div class="sgi-actions"><button type="submit" class="btn btn-primary">Guardar ajuste</button></div>
 </form></details></section>

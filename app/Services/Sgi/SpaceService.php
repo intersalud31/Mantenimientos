@@ -113,7 +113,8 @@ final class SpaceService
     {
         $v=Validator::make($input,[
             'request_id'=>['required','uuid'],'version'=>['required','integer','min:1'],
-            'quantity'=>['required','integer','min:1','max:1000000'],
+            'quantity'=>['required_without:units_to_add','prohibits:units_to_add','integer','min:1','max:1000000'],
+            'units_to_add'=>['required_without:quantity','prohibits:quantity','integer','min:1','max:1000000'],
             'reason'=>['required','string','max:1000'],
         ])->validate();
         $v['reason']=trim($v['reason']);
@@ -124,13 +125,22 @@ final class SpaceService
             abort_unless($element,404);
             if (!$element->active || $element->mode!=='quantity') throw new DomainException('Solo se puede ajustar la cantidad de un conjunto activo.');
             if ((int)$element->version!==(int)$v['version']) throw new DomainException('El conjunto cambió. Actualiza la ficha antes de ajustar la cantidad.');
-            $quantity=(int)$v['quantity'];
+            $adding=isset($v['units_to_add']);
+            $quantity=$adding ? (int)$element->quantity+(int)$v['units_to_add'] : (int)$v['quantity'];
+            if ($quantity>1000000) throw new DomainException('La cantidad total supera el límite permitido.');
             if ($quantity===(int)$element->quantity) throw new DomainException('La cantidad nueva debe ser distinta de la actual.');
             if ($this->db->table('sgi_plans')->where('element_id',$elementId)->where('quantity','>',$quantity)->exists()) {
                 throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes. Revisa los planes primero.');
             }
             $values=['quantity'=>$quantity,'version'=>(int)$element->version+1];
             $this->db->table('sgi_elements')->where('id',$elementId)->update($values);
+            if ($adding) {
+                foreach ($this->db->table('sgi_plans')->where('element_id',$elementId)->where('active',1)->lockForUpdate()->get() as $plan) {
+                    $after=['quantity'=>(int)$plan->quantity+(int)$v['units_to_add'],'version'=>(int)$plan->version+1];
+                    $this->db->table('sgi_plans')->where('id',$plan->id)->update($after);
+                    $this->audit('plan.inventory_expanded',(string)$plan->id,$actor,$plan,$after,$v['reason']);
+                }
+            }
             $this->audit('element.quantity_adjusted',(string)$elementId,$actor,$element,$values,$v['reason']);
             return $quantity;
         });

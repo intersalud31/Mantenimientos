@@ -133,17 +133,7 @@
                 target="#usuarios-listado"
                 debounce="500"
                 loading-label="Buscando..."
-            >
-                <x-slot:hidden>
-                    <label class="panel-filter-field" for="assignment-filter"><span>Asignación</span>
-                        <select id="assignment-filter" name="asignacion" data-panel-filter-live-field>
-                            <option value="">Todos</option>
-                            <option value="asignado" @selected(($asignacionFiltro ?? '')==='asignado')>Asignados</option>
-                            <option value="disponible" @selected(($asignacionFiltro ?? '')==='disponible')>Disponibles</option>
-                        </select>
-                    </label>
-                </x-slot:hidden>
-            </x-panel.live-search>
+            />
         </section>
 
         <div class="user-modal-shell" data-user-create-modal @if($abrirCrearUsuario) aria-hidden="false" @else hidden aria-hidden="true" @endif>
@@ -338,6 +328,14 @@
                                     <span class="muted">Fecha base histórica conservada: {{ $formatearFechaControl($usuarioEdicion['fecha_ultimo_mantenimiento_base']) }}. Verifica su origen antes de registrarla como adquisición.</span>
                                 @endif
                                 @error('fecha_adquisicion')<span class="field-error">{{ $message }}</span>@enderror
+                            </label>
+                            <label>
+                                <span>Antigüedad declarada (si no conoce la fecha de adquisición)</span>
+                                <select name="antiguedad_declarada">
+                                    <option value="">Sin información confirmada</option>
+                                    <option value="menor_un_ano" @selected(old('antiguedad_declarada',$usuarioEdicion['antiguedad_declarada'] ?? '')==='menor_un_ano')>Menos de un año</option>
+                                    <option value="un_ano_o_mas" @selected(old('antiguedad_declarada',$usuarioEdicion['antiguedad_declarada'] ?? '')==='un_ano_o_mas')>Un año o más</option>
+                                </select>
                             </label>
                             <div class="field-wide user-maintenance-base-field maintenance-date-field" data-user-last-maintenance-field data-maintenance-date-field>
                                 <label

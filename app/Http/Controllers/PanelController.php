@@ -584,8 +584,10 @@ class PanelController extends Controller
 
     public function usuarios(Request $request, UsuarioRepository $repo, OrigenEquipoPresenter $origenEquipoPresenter): View
     {
-        $asignacion = $request->validate(['asignacion'=>['nullable','in:asignado,disponible']])['asignacion'] ?? null;
+        $request->validate(['q_usuarios'=>['nullable','string','max:150']]);
         $busqueda = trim((string) $request->query('q_usuarios', ''));
+        $disponibles = preg_match('/^disponibles?$/iu', $busqueda) === 1;
+        $asignacion=$disponibles ? 'disponible' : null;
         $puedeGestionarEstado = \Illuminate\Support\Facades\Gate::allows('manage-equipment-state');
         $estadoUsuario = null;
         $editarUsuarioId = (int) $request->query('editar_usuario_id', 0);
@@ -593,8 +595,8 @@ class PanelController extends Controller
 
         return view('panel.usuarios', [
             'usuario' => session('usuario_autenticado'),
-            'usuarios' => $asignacion ? $repo->listarTodos($busqueda, $estadoUsuario, $asignacion) : $repo->listarTodos($busqueda, $estadoUsuario),
-            'asignacionFiltro' => $asignacion,
+            'usuarios' => $repo->listarTodos($disponibles ? '' : $busqueda, $estadoUsuario, $asignacion),
+            'asignacionFiltro' => null,
             'areas' => $repo->listarAreasActivas(),
             'busqueda' => $busqueda,
             'estadoUsuarioFiltro' => $estadoUsuario,
@@ -721,7 +723,8 @@ class PanelController extends Controller
             $actualizarFechaBase,
             $fechaBaseCambioReal,
             $data['fecha_adquisicion'] ?? null,
-            $request->has('fecha_adquisicion')
+            $request->has('fecha_adquisicion'),
+            $request->validate(['antiguedad_declarada'=>['nullable','in:menor_un_ano,un_ano_o_mas']])['antiguedad_declarada'] ?? null
         );
 
         return $this->redirectConContexto($request, 'panel.usuarios', [

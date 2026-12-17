@@ -61,7 +61,10 @@ final class DisponibilidadInventarioTest extends TestCase
         $repo=app(UsuarioRepository::class);
         self::assertCount(1,$repo->listarTodos('AVAIL-',1,'disponible'));
         self::assertCount(1,$repo->listarTodos('AVAIL-',1,'asignado'));
-        $this->get(route('panel.usuarios',['q_usuarios'=>'AVAIL-','asignacion'=>'disponible']))->assertOk()->assertSee('Sin asignar')->assertDontSee('Responsable de prueba');
+        $this->get(route('panel.usuarios',['q_usuarios'=>'disponibles']))->assertOk()->assertSee('Sin asignar')->assertDontSee('Responsable de prueba');
+        $this->get(route('panel.usuarios',['q_usuarios'=>'responsable de prueba']))->assertOk()
+            ->assertViewHas('usuarios',fn($rows)=>count($rows)===1 && $rows[0]['nombre']==='Responsable de prueba' && !$rows[0]['disponible'])
+            ->assertDontSee('AVAIL-997501');
     }
 
     public function test_un_responsable_real_aborta_todo_el_lote(): void

@@ -206,13 +206,17 @@ class UsuarioRepository
         },3);
     }
 
-    public function actualizarUsuario(int $usuarioId, string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null, bool $actualizarFechaBase = true, bool $priorizarFechaBase = false, ?string $fechaAdquisicion = null, bool $actualizarAdquisicion = false): bool
+    public function actualizarUsuario(int $usuarioId, string $nombre, int $codigoActivo, string $serialEquipo, ?int $areaId, string $tipoEquipo = 'normal', ?string $fechaUltimoMantenimientoBase = null, bool $actualizarFechaBase = true, bool $priorizarFechaBase = false, ?string $fechaAdquisicion = null, bool $actualizarAdquisicion = false, ?string $antiguedadDeclarada = null): bool
     {
         $tipoEquipo = $this->normalizarTipoEquipo($tipoEquipo);
         $fechaUltimoMantenimientoBase = $this->normalizarFechaBase($fechaUltimoMantenimientoBase);
         $serialEquipo = (string) $this->serialNormalizer->normalizar($serialEquipo);
 
-        return DB::transaction(function () use ($usuarioId, $nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $actualizarFechaBase, $priorizarFechaBase, $fechaAdquisicion, $actualizarAdquisicion): bool {
+        return DB::transaction(function () use ($usuarioId, $nombre, $codigoActivo, $serialEquipo, $areaId, $tipoEquipo, $fechaUltimoMantenimientoBase, $actualizarFechaBase, $priorizarFechaBase, $fechaAdquisicion, $actualizarAdquisicion, $antiguedadDeclarada): bool {
+            if ($antiguedadDeclarada !== null) {
+                if (!in_array($antiguedadDeclarada,['menor_un_ano','un_ano_o_mas'],true)) throw new \InvalidArgumentException('Antigüedad inválida.');
+                DB::table('usuarios')->where('id',$usuarioId)->update(['antiguedad_declarada'=>$antiguedadDeclarada]);
+            }
             $usuarioExiste = DB::table('usuarios')
                 ->where('id', $usuarioId)
                 ->lockForUpdate()->first();

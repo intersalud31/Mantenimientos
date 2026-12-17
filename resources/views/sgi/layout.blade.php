@@ -51,6 +51,9 @@
     @yield('content')
 </main>
 <script>
+window.addEventListener('pageshow', event => {
+    if(event.persisted) window.location.reload();
+});
 document.addEventListener('click', event => {
     const trigger=event.target.closest('[data-space-kind]');
     if (!trigger) return;

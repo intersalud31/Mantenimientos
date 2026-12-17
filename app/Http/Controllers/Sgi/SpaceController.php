@@ -50,6 +50,6 @@ final class SpaceController extends Controller
     {
         try { $this->spaces->updateQuantity($this->guard,$id,$request->all()); }
         catch (DomainException $e) { throw ValidationException::withMessages(['quantity'=>$e->getMessage()]); }
-        return redirect()->route('sgi.spaces.element',$id)->with('success','Cantidad del conjunto actualizada. Los planes y el historial se conservaron.');
+        return redirect()->route('sgi.spaces.element',$id)->with('success','Inventario actualizado. Las unidades agregadas se incorporaron a los planes activos; las actividades anteriores se conservaron.');
     }
 }

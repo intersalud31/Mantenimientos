@@ -221,7 +221,6 @@
                 </a>
             </div>
             @if (($resumenSemestral['total_sin_clasificar'] ?? 0) > 0)
-                <p role="status">{{ $formatearNumero($resumenSemestral['total_sin_clasificar']) }} computadores activos pendientes de revisar: no tienen información suficiente para determinar su mantenimiento del semestre.</p>
             @endif
         </section>
 
