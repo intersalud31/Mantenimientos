@@ -18,7 +18,11 @@ final class PlanningService
     {
         return $this->access->authorized($guard, 'sgi.read', function () {
             $data=[
-            'elements' => $this->elementsQuery()->orderBy('e.name')->orderBy('area_process')->orderBy('e.id')->get(),
+            'elements' => $this->elementsQuery()->whereNotExists(function ($query) {
+                $query->selectRaw('1')->from('sgi_planning_audit as archived')
+                    ->where('archived.action','inventory.individualized')
+                    ->whereRaw('archived.subject = CAST(e.id AS CHAR)');
+            })->orderBy('e.name')->orderBy('area_process')->orderBy('e.id')->get(),
             'spaces' => $this->db->table('sgi_spaces')->orderBy('name')->get(),
             'plans' => $this->db->table('sgi_plans')->orderBy('id')->get(),
             'proposals' => $this->db->table('sgi_proposals')->orderByDesc('created_at')->limit(20)->get(['id','year','status','version']),

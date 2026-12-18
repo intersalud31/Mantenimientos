@@ -60,7 +60,7 @@ final class SpaceService
     {
         $v=Validator::make($input,[
             'request_id'=>['required','uuid'],'source_space'=>['required','integer','min:0'],
-            'entry_kind'=>['required','in:units,group,intervention'],'unit_count'=>['required','integer','min:1','max:100'],
+            'entry_kind'=>['required','in:units,intervention'],'unit_count'=>['required','integer','min:1','max:100'],
             'with_plan'=>['nullable','boolean'],
             'unit_codes'=>['nullable','array','max:100'],
             'unit_codes.*'=>['nullable','string','max:100','distinct:ignore_case'],

@@ -34,7 +34,7 @@ final class AccountAdministrationController extends Controller
             $sgi=in_array('sgi.access',$permissions,true);
             $sgiAdmin=in_array('sgi.security.manage',$permissions,true);
             $row->role_label = strtolower(trim((string)$row->rol))==='superadmin' ? 'Superadministrador'
-                : ($ti && $sgi ? 'Administrador TI y '.($sgiAdmin ? 'SGI' : 'acceso SGI')
+                : ($ti && $sgi ? ($sgiAdmin ? 'Superadministrador' : 'Administrador TI y acceso SGI')
                 : ($ti ? 'Administrador TI' : ($sgiAdmin ? 'Administrador SGI' : ($sgi ? 'Acceso SGI' : 'Sin rol asignado'))));
             $row->last_login_label=$row->ultimo_acceso
                 ? \Illuminate\Support\Carbon::parse($row->ultimo_acceso)->format('d/m/Y H:i') : 'Sin ingresos';

@@ -6,7 +6,6 @@
 <x-panel.live-search :action="route('sgi.spaces.show',$space->id)" name="q" label="Buscar" placeholder="Equipo, identificador SGI, código, área o sede" :value="request('q','')" target="#elements" />
 @can('sgi.plan')<div class="sgi-actions">
 <button class="btn btn-primary" type="button" data-user-create-open data-space-kind="units">+ Añadir equipo/activo</button>
-<button class="btn btn-ghost" type="button" data-user-create-open data-space-kind="group">Registrar conjunto</button>
 @if($space->id)<button class="btn btn-ghost" type="button" data-user-create-open data-space-kind="intervention">Añadir intervención de la ubicación</button>@endif
 </div>@endcan
 </section>
