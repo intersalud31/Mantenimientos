@@ -30,6 +30,18 @@ final class PlanningController extends Controller
                 return str_contains(mb_strtolower(implode(' ',[$element->name,$element->code,$element->area_process,$element->location]),'UTF-8'),$needle);
             }));
         }
+        $planCounts=$data['plans']->groupBy('element_id')->map->count();
+        $grouped=[];
+        foreach ($data['scheduleRows'] as $row) {
+            $element=$row['element']; $plan=$row['plan'];
+            $equivalent=$element->mode==='individual' && empty($element->code) && ($planCounts[$element->id] ?? 0)<=1;
+            $key=$equivalent ? json_encode([$element->name,$element->space_id,$element->area_process,$element->location,$element->active,
+                $plan ? [$plan->intervention,$plan->responsible,$plan->responsible_process,$plan->provider_personnel,$plan->quantity,
+                    $plan->anchor,$plan->until,$plan->rule,$plan->document_policy,$plan->active] : null],JSON_THROW_ON_ERROR) : 'element:'.$element->id.':'.($plan?->id ?? 'none');
+            if (!isset($grouped[$key])) $grouped[$key]=['row'=>$row,'members'=>[]];
+            $grouped[$key]['members'][]=$row;
+        }
+        $data['displayRows']=array_values($grouped);
         $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
         $elementEdit=$data['elements']->firstWhere('id',$planEdit?->element_id ?? $v['element_edit'] ?? 0);
         if (!$planEdit && $elementEdit) {
@@ -104,7 +116,9 @@ final class PlanningController extends Controller
                 return redirect()->route('sgi.index')->with('success',count($ids).' equipo(s)/activo(s) registrado(s) correctamente.');
             }
             if ($request->input('scope')==='space') {
-                $input=$request->boolean('with_plan') ? $this->planInput($request) : $request->all();
+                $location=$request->input('entry_kind')==='intervention';
+                $input=($location || $request->boolean('with_plan')) ? $this->planInput($request) : $request->all();
+                if ($location) { $input['with_plan']=1; $input['unit_count']=1; $input['intervention']='Mantenimiento de la ubicación'; }
                 $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);
                 return redirect()->route('sgi.spaces.show',(int)$request->input('source_space'))->with('success',count($ids)===1 ? 'Registro guardado correctamente.' : count($ids).' unidades registradas con identidad independiente.');
             }

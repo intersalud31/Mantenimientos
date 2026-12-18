@@ -62,6 +62,7 @@ final class SpaceService
             'request_id'=>['required','uuid'],'source_space'=>['required','integer','min:0'],
             'entry_kind'=>['required','in:units,intervention'],'unit_count'=>['required','integer','min:1','max:100'],
             'with_plan'=>['nullable','boolean'],
+            'location_observations'=>['nullable','string','max:16000'],
             'unit_codes'=>['nullable','array','max:100'],
             'unit_codes.*'=>['nullable','string','max:100','distinct:ignore_case'],
         ])->validate();
@@ -82,6 +83,12 @@ final class SpaceService
                     $element=array_merge($element,['plan_id'=>null,'plan_version'=>0,'plan_quantity'=>$element['quantity'],'plan_active'=>1]);
                     $ids[]=$this->planning->saveScheduleRow($guard,$element);
                 } else $ids[]=$this->planning->saveElement($guard,$element);
+                if ($v['entry_kind']==='intervention' && trim($v['location_observations'] ?? '')!=='') {
+                    $note=['element_id'=>end($ids),'request_id'=>(string)\Illuminate\Support\Str::uuid(),'category'=>'general',
+                        'body'=>trim($v['location_observations']),'actor_reference'=>$actor,'actor_name'=>$guard->user()->nombre,'created_at'=>now()];
+                    $noteId=$this->db->table('sgi_element_notes')->insertGetId($note);
+                    $this->audit('element.note_added',(string)end($ids),$actor,null,['note_id'=>$noteId], 'Observación inicial de actividad de ubicación');
+                }
             }
             return $ids;
         });

@@ -99,6 +99,56 @@ final class SgiPlanningTest extends TestCase
             'name'=>'Aire acondicionado','quantity'=>1,'reason'=>'Alta de prueba','with_plan'=>0];
     }
 
+    public function test_location_activity_form_saves_observation_and_is_not_counted_as_physical_inventory(): void
+    {
+        $space=$this->newSpace('Sala de pintura');
+        $input=array_replace($this->spaceInput($space),['scope'=>'space','entry_kind'=>'intervention','unit_count'=>1,
+            'name'=>'Pintura','frequency'=>'annual','anchor'=>'2026-12-18','location_observations'=>'Revisar paredes',
+            'plan_version'=>0,'plan_active'=>1,'document_policy'=>'optional']);
+        $this->post(route('sgi.schedule.save'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $element=DB::table('sgi_elements')->where('name','Pintura')->first();
+        self::assertSame('space',$element->mode);
+        self::assertSame('Mantenimiento de la ubicación',DB::table('sgi_plans')->where('element_id',$element->id)->value('intervention'));
+        self::assertSame('Revisar paredes',DB::table('sgi_element_notes')->where('element_id',$element->id)->value('body'));
+        self::assertSame(0,app(\App\Services\Sgi\SemesterDashboardService::class)->summary(Auth::guard(),2027,2)['totals']['active_elements']);
+    }
+
+    public function test_location_maintenance_projects_annually_after_anchor(): void
+    {
+        $space=$this->newSpace('Sala de pintura');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura']))[0];
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>1,'intervention'=>'Mantenimiento de la ubicación',
+            'anchor'=>'2026-12-18','rule'=>['mode'=>'interval','unit'=>'years','every'=>1]]));
+        $this->travelTo(\Carbon\Carbon::parse('2027-10-01','America/Bogota'));
+        $rows=$this->service()->upcoming(Auth::guard(),'2027-10-01','Pintura');
+        self::assertCount(1,$rows);
+        self::assertSame('2027-12-18',$rows[0]->scheduled_start);
+        $this->travelBack();
+    }
+
+    public function test_space_single_form_keeps_equipment_and_location_intervention_distinct(): void
+    {
+        $space=$this->newSpace('Sala de prueba unificada');
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('¿Qué deseas registrar?')->assertSee('Mantenimiento de la ubicación');
+        $input=array_replace($this->spaceInput($space),['scope'=>'space','entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura']);
+        $this->post(route('sgi.schedule.save'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        self::assertSame('space',DB::table('sgi_elements')->where('name','Pintura')->value('mode'));
+        self::assertSame(0,DB::table('sgi_plans')->count());
+    }
+
+    public function test_schedule_consolidates_only_equivalent_individual_assets(): void
+    {
+        $space=$this->newSpace('Sala de consolidación');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>3]));
+        foreach ($ids as $id) $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>1]));
+        $response=$this->get(route('sgi.index'))->assertOk()->assertSee('Cantidad');
+        $response->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && count($rows[0]['members'])===3);
+        foreach ($ids as $id) $response->assertSee('SGI-'.str_pad((string)$id,6,'0',STR_PAD_LEFT));
+        $plan=DB::table('sgi_plans')->where('element_id',$ids[0])->first();
+        DB::table('sgi_plans')->where('id',$plan->id)->update(['anchor'=>'2026-02-01']);
+        $this->get(route('sgi.index'))->assertOk()->assertViewHas('displayRows',fn($rows)=>count($rows)===2);
+    }
+
     public function test_added_units_expand_active_plans_once(): void
     {
         $space=$this->newSpace('Sala ampliación');

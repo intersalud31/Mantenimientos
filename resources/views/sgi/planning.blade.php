@@ -11,26 +11,32 @@
 @endphp
 <section class="card" id="elements"><h2>Equipos y activos</h2>
     <div class="sgi-scroll-proxy" data-sgi-scroll-proxy hidden aria-hidden="true"><div></div></div>
-    <div class="sgi-scroll" role="region" aria-label="Equipos y activos del cronograma" tabindex="0"><table class="sgi-schedule"><thead><tr><th scope="col" class="table-row-number">N.&#186;</th><th>Equipo/ Activo</th><th>Área / Proceso</th><th>Ubicación / Modalidad</th><th>Mantenimiento / Inspección</th><th>Proceso responsable</th><th>Proveedor / Personal</th><th>Frecuencia</th><th>Acción</th></tr></thead><tbody>
-    @forelse($scheduleRows as $row)
+    <div class="sgi-scroll" role="region" aria-label="Equipos y activos del cronograma" tabindex="0"><table class="sgi-schedule"><thead><tr><th scope="col" class="table-row-number">N.&#186;</th><th>Equipo/ Activo</th><th>Área / Proceso</th><th>Ubicación / Modalidad</th><th>Cantidad</th><th>Mantenimiento / Inspección</th><th>Proceso responsable</th><th>Proveedor / Personal</th><th>Frecuencia</th><th>Acción</th></tr></thead><tbody>
+    @forelse($displayRows as $display)
         @php
+            $row = $display['row'];
             $element = $row['element'];
             $plan = $row['plan'];
         @endphp
         <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ $element->name }}@if($element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
-            <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td>
+            <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td><td>{{ count($display['members']) }}</td>
             <td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan?->intervention] ?? $plan?->intervention ?? 'Sin plan' }}</td><td>{{ $plan?->responsible_process ?? 'Sin registrar' }}</td>
             <td>{{ $plan?->provider_personnel ?? 'Sin registrar' }}</td><td>{{ $row['frequency'] }}@if($plan && !$plan->active)<br><span>Plan inactivo</span>@endif</td>
             <td>
                 @php
-                    $elementActions = [['label'=>'Ver detalle','href'=>route('sgi.spaces.element',$element->id)]];
-                    if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
-                        $elementActions[] = ['label'=>'Editar','href'=>route('sgi.index',$plan ? ['plan_edit'=>$plan->id] : ['element_edit'=>$element->id]).'#element-form'];
+                    $elementActions = [];
+                    foreach ($display['members'] as $member) {
+                        $memberElement=$member['element']; $memberPlan=$member['plan'];
+                        $suffix=count($display['members']) > 1 ? ' SGI-'.str_pad((string)$memberElement->id,6,'0',STR_PAD_LEFT) : '';
+                        $elementActions[]=['label'=>'Ver detalle'.$suffix,'href'=>route('sgi.spaces.element',$memberElement->id)];
+                        if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                            $elementActions[]=['label'=>'Editar'.$suffix,'href'=>route('sgi.index',$memberPlan ? ['plan_edit'=>$memberPlan->id] : ['element_edit'=>$memberElement->id]).'#element-form'];
+                        }
                     }
                 @endphp
                 <x-panel.action-menu menu-id="sgi-element-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones del equipo o activo" :actions="$elementActions" />
             </td></tr>
-    @empty<tr><td colspan="9">No hay equipos o activos registrados.</td></tr>@endforelse
+    @empty<tr><td colspan="10">No hay equipos o activos registrados.</td></tr>@endforelse
     </tbody></table></div>
 </section>
 @can('sgi.plan')

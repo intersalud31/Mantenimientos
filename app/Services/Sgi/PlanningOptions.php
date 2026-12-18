@@ -4,7 +4,7 @@ namespace App\Services\Sgi;
 
 final class PlanningOptions
 {
-    public const INTERVENTIONS = ['Inspección', 'M Preventivo', 'M Correctivo'];
+    public const INTERVENTIONS = ['Inspección', 'M Preventivo', 'M Correctivo', 'Mantenimiento de la ubicación'];
 
     public const FREQUENCIES = [
         'daily'=>'Diaria', 'weekly'=>'Semanal', 'fortnightly'=>'Cada dos semanas',

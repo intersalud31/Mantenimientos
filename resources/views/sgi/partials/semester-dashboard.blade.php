@@ -3,7 +3,7 @@
     $periodTitle = ($report['semester']===0 ? 'Todo el año' : ($report['semester']===1 ? 'Primer semestre' : 'Segundo semestre')).' de '.$report['year'];
     $formatNumber = static fn ($value) => number_format($value, 0, ',', '.');
     $metrics = [
-        ['active_elements','Equipos y activos','primary','activos','Equipos, agrupaciones y espacios activos.'],
+        ['active_elements','Unidades físicas activas','primary','activos','Equipos y unidades de conjuntos activos; excluye actividades de ubicaciones.'],
         ['required','Intervenciones a realizar','','todos','Intervenciones previstas para el periodo.'],
         ['not_required','Activos no exigibles','warning','no_exigibles','Activos con plan vigente que no requieren intervención durante el periodo.'],
         ['executed','Ejecutados','success','ejecutados','Cantidad realizada de las intervenciones previstas para el periodo.'],

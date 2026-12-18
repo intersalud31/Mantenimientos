@@ -73,7 +73,7 @@ final class SemesterDashboardService
                     'totals' => $totals, 'programmed' => isset($executions[$schedule->id]) ? 0 : $totals['pending']];
             }
 
-            $totals = ['active_elements' => $elements->where('active', 1)->count(), 'required' => 0, 'executed' => 0,
+            $totals = ['active_elements' => $elements->where('active', 1)->where('mode','<>','space')->sum('quantity'), 'required' => 0, 'executed' => 0,
                 'programmed' => 0, 'pending' => 0, 'cancelled' => 0, 'not_required' => 0, 'without_plan' => 0];
             $rows = [];
             $requiredElements = [];
@@ -109,7 +109,7 @@ final class SemesterDashboardService
             usort($recent, static fn ($a, $b) => [$b['date'], $b['id'], $b['type']] <=> [$a['date'], $a['id'], $a['type']]);
             return ['year' => $year, 'semester' => $semester, 'from' => $from, 'until' => $until, 'totals' => $totals,
                 'compliance' => $totals['required'] > 0 ? (int) round(100 * $totals['executed'] / $totals['required']) : 0,
-                'rows' => $rows, 'notRequired' => $notRequired, 'elements' => $elements->where('active', 1)->values()->all(),
+                'rows' => $rows, 'notRequired' => $notRequired, 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
                 'recent' => array_slice($recent, 0, 10)];
         });
     }

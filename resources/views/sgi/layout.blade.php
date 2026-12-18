@@ -81,6 +81,24 @@ document.addEventListener('click', event => {
     title.textContent=kind==='group' ? 'Registrar conjunto' : (kind==='intervention' ? 'Añadir intervención de la ubicación' : 'Añadir equipo/activo');
 });
 document.addEventListener('change', event => {
+    if(event.target.matches('[data-space-entry-kind]')) {
+        const form=event.target.form, units=event.target.value==='units';
+        const count=form.querySelector('[name="unit_count"]');
+        form.querySelector('[data-space-unit-count]').hidden=!units;
+        if(!units) count.value='1';
+        const code=form.querySelector('[data-space-code]');
+        code.hidden=!units; code.querySelector('input').disabled=!units;
+        form.querySelector('[data-element-name-label]').textContent=units ? 'Equipo/ Activo' : 'Nombre de la actividad';
+        const observations=form.querySelector('[data-location-observations]');
+        if(observations) {observations.hidden=units;observations.querySelector('textarea').disabled=units;}
+        const toggle=form.querySelector('[data-space-with-plan]');
+        if(toggle) { toggle.closest('label').hidden=!units; if(!units) toggle.checked=true; }
+        const fields=form.querySelector('[data-space-plan-fields]');
+        if(fields) {fields.hidden=units && !toggle.checked;fields.disabled=fields.hidden;}
+        const intervention=form.querySelector('[data-intervention-type]');
+        if(intervention) {intervention.hidden=!units;intervention.querySelector('select').disabled=!units;}
+        form.querySelectorAll('[data-kind-description]').forEach(description=>description.hidden=description.dataset.kindDescription!==event.target.value);
+    }
     if (event.target.matches('[data-space-with-plan]')) {
         const fields=event.target.form.querySelector('[data-space-plan-fields]');
         fields.disabled=!event.target.checked;fields.hidden=!event.target.checked;
@@ -96,6 +114,7 @@ document.addEventListener('change', event => {
         }
     }
 });
+document.querySelectorAll('[data-space-entry-kind]').forEach(field => field.dispatchEvent(new Event('change', {bubbles:true})));
 // Delegate so replacement fragments do not need scripts or listeners re-inserted.
 document.addEventListener('submit', async function (event) {
     const form = event.target;

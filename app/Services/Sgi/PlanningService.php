@@ -288,7 +288,7 @@ final class PlanningService
             foreach ($rows as $row) {
                 if (isset($scheduled[$row->occurrence_key])) continue;
                 $snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
-                if (!in_array($snapshot['plan']['intervention'],['Inspección','M Preventivo','Mantenimiento preventivo'],true)) continue;
+                if (!in_array($snapshot['plan']['intervention'],['Inspección','M Preventivo','Mantenimiento preventivo','Mantenimiento de la ubicación'],true)) continue;
                 $element=$snapshot['element'];
                 if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',[$element['name'],$element['code'] ?? '',$element['area_process'] ?? '',$element['location'] ?? '']),'UTF-8'),$needle)) continue;
                 $state=new ActivityQuantities((int)$row->original_quantity);
@@ -305,7 +305,7 @@ final class PlanningService
             foreach ($this->db->table('sgi_plans')->where('active',1)->orderBy('id')->get() as $plan) {
                 $element=$elements[$plan->element_id] ?? null;
                 if (!$element || !$plan->anchor || $plan->anchor>$until ||
-                    !in_array($plan->intervention,['Inspección','M Preventivo','Mantenimiento preventivo'],true)) continue;
+                    !in_array($plan->intervention,['Inspección','M Preventivo','Mantenimiento preventivo','Mantenimiento de la ubicación'],true)) continue;
                 if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',[$element->name,$element->code ?? '',$element->area_process ?? '',$element->location ?? '']),'UTF-8'),$needle)) continue;
                 $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,$plan->anchor,$until,
                     json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);

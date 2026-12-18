@@ -6,7 +6,7 @@
                 @endforeach
             </select></label>
             @endif
-            <label>Mantenimiento / Inspección<select name="intervention" required><option value="">Seleccione</option>
+            <label data-intervention-type>Mantenimiento / Inspección<select name="intervention" required><option value="">Seleccione</option>
                 @if($planEdit && !in_array($planEdit->intervention,$interventions,true))
                 <option value="{{ $planEdit->intervention }}" selected>{{ $planEdit->intervention }} (registro anterior)</option>
                 @endif
