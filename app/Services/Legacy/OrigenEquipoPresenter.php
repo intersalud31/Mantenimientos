@@ -33,11 +33,16 @@ class OrigenEquipoPresenter
     public function options(): array
     {
         $options = [];
+        $periodicidad = app(PeriodicidadMantenimientoService::class);
+        $labels = [
+            'normal' => 'Ciclo regular de mantenimiento (cada '.$periodicidad->cicloMantenimientoMeses().' meses)',
+            'nuevo' => 'Primer mantenimiento ('.$periodicidad->primerMantenimientoNuevoMeses().' meses desde la compra)',
+        ];
 
         foreach (self::INTERNAL_OPTIONS as $value => $label) {
             $options[] = [
                 'value' => $value,
-                'label' => $label,
+                'label' => $labels[$value],
             ];
         }
 

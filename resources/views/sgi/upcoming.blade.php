@@ -1,7 +1,7 @@
 @extends('sgi.layout')
-@section('title','Próximos SGI')
+@section('title','Por programar')
 @section('content')
-<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Próximos</h1><p class="module-header-subtitle">Inspecciones y mantenimientos preventivos pendientes.</p></div></section>
+<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Por programar</h1><p class="module-header-subtitle">Intervenciones pendientes de programación.</p></div></section>
 <section class="card panel-card sgi-asset-search"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Buscar equipos y activos</h2><p class="muted panel-section-subtitle">Incluye vencidas y previstas hasta el {{ \Carbon\Carbon::parse($until)->format('d/m/Y') }}.</p></div></div>
 <x-panel.live-search :action="route('sgi.upcoming')" name="q" label="Buscar actividades" placeholder="Equipo, código de activo, área o ubicación" :value="request('q','')" target="#sgi-upcoming-list" />
 </section>

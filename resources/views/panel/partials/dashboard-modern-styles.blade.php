@@ -1598,12 +1598,12 @@
 
     body.dashboard-modern .maintenance-upload {
         display: grid;
-        gap: 10px;
+        gap: 8px;
     }
 
     body.dashboard-modern .maintenance-upload-stage {
         position: relative;
-        min-height: 132px;
+        min-height: 104px;
     }
 
     body.dashboard-modern .maintenance-upload-input {
@@ -1618,15 +1618,16 @@
 
     body.dashboard-modern .maintenance-upload-card {
         display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 14px;
+        grid-template-columns: 1fr;
+        justify-items: center;
+        text-align: center;
+        gap: 6px;
         align-items: center;
-        min-height: 132px;
-        padding: 18px 18px 18px 16px;
-        border-radius: 18px;
-        border: 1px dashed #bfd4ff;
-        background: linear-gradient(180deg, #fbfdff 0%, #f6f9ff 100%);
-        box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85);
+        min-height: 104px;
+        padding: 14px;
+        border-radius: 12px;
+        border: 1px dashed #cbd5e1;
+        background: #fff;
         transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background .18s ease;
     }
 
@@ -1654,13 +1655,11 @@
     }
 
     body.dashboard-modern .maintenance-upload-icon {
-        width: 48px;
-        height: 48px;
-        border-radius: 16px;
+        width: 28px;
+        height: 28px;
         display: inline-grid;
         place-items: center;
-        background: #eef4ff;
-        color: #1d4ed8;
+        color: #64748b;
         flex: none;
     }
 
@@ -1682,7 +1681,7 @@
     }
 
     body.dashboard-modern .maintenance-upload-copy span {
-        margin-top: 3px;
+        margin-top: 2px;
         color: #64748b;
         font-size: .92rem;
     }
@@ -1701,6 +1700,10 @@
         align-items: center;
         gap: 12px;
         flex-wrap: wrap;
+    }
+
+    body.dashboard-modern .maintenance-upload-footer[hidden] {
+        display: none;
     }
 
     body.dashboard-modern .maintenance-upload-name {

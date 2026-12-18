@@ -142,6 +142,7 @@ class EvidencePreservationTest extends TestCase
             'busqueda_usuario' => '805', 'codigo_activo' => 805,
             'estado_destino' => 'ejecutado', 'motivo' => 'Controlled test',
             'preview_hash' => str_repeat('a', 64),
+            'confirmar_cambio' => 1,
         ]);
         $response->assertRedirect();
         $response->assertSessionHas($outcome === 'success' ? 'panel_message' : 'panel_error');

@@ -20,7 +20,7 @@
 
     @php
         $anioSeleccionado = (int) (($periodoConsulta['anio'] ?? request('anio')) ?: now()->year);
-        $semestreSeleccionado = (int) (($periodoConsulta['semestre'] ?? request('semestre')) ?: ((int) now()->format('n') <= 6 ? 1 : 2));
+        $semestreSeleccionado = (int) ($periodoConsulta['semestre'] ?? request('semestre', ((int) now()->format('n') <= 6 ? 1 : 2)));
         $faseNombre = trim((string) ($resumenSemestral['fase_nombre'] ?? ($semestreSeleccionado === 1 ? 'Primer semestre' : 'Segundo semestre')));
         $anioResumen = (int) ($resumenSemestral['anio'] ?? $anioSeleccionado);
         $periodoVisible = trim($faseNombre . ' de ' . $anioResumen);
@@ -63,7 +63,7 @@
                 'value' => (int) ($resumenSemestral['total_realizados'] ?? 0),
                 'href' => route('panel.hechos', $periodoQuery),
                 'color' => '#059669',
-                'description' => 'Equipos con mantenimiento realizado durante el semestre.',
+                'description' => 'Equipos con mantenimiento realizado durante el periodo.',
             ],
             [
                 'label' => 'Programados',
@@ -84,7 +84,7 @@
                 'value' => (int) ($resumenSemestral['total_no_exigibles'] ?? 0),
                 'href' => route('panel.reportes.equipos-nuevos', $periodoQuery),
                 'color' => '#64748b',
-                'description' => 'Equipos que no requieren mantenimiento en este semestre.',
+                'description' => 'Equipos que no requieren mantenimiento en este periodo.',
             ],
         ];
         $totalDistribucion = array_sum(array_map(static fn (array $item): int => $item['value'], $graficoDistribucion));
@@ -110,7 +110,7 @@
         <section class="module-header" aria-label="Resumen de mantenimientos">
             <div class="module-header-copy">
                 <h1 class="module-header-title">Resumen de mantenimientos</h1>
-                <p class="module-header-subtitle">Seguimiento semestral de los mantenimientos TI.</p>
+                <p class="module-header-subtitle">Seguimiento de los mantenimientos TI.</p>
             </div>
         </section>
 
@@ -127,8 +127,9 @@
                         <input id="anio" type="number" name="anio" min="2000" max="{{ now()->year + 1 }}" value="{{ $anioSeleccionado }}">
                     </label>
                     <label class="panel-filter-field panel-filter-field--narrow" for="semestre">
-                        <span>Semestre</span>
+                        <span>Periodo</span>
                         <select id="semestre" name="semestre">
+                            <option value="0" @selected($semestreSeleccionado === 0)>Todo el año</option>
                             <option value="1" {{ $semestreSeleccionado === 1 ? 'selected' : '' }}>Primer semestre</option>
                             <option value="2" {{ $semestreSeleccionado === 2 ? 'selected' : '' }}>Segundo semestre</option>
                         </select>
@@ -144,7 +145,7 @@
         <section class="card panel-card">
             <div class="panel-card-header">
                 <div class="panel-title-block">
-                    <h2 class="panel-section-title">{{ $periodoVisible !== '' ? $periodoVisible : 'Semestre consultado' }}</h2>
+                    <h2 class="panel-section-title">{{ $periodoVisible !== '' ? $periodoVisible : 'Periodo consultado' }}</h2>
                     <p class="muted panel-section-subtitle">{{ $rangoVisible }}</p>
                 </div>
             </div>
@@ -181,16 +182,16 @@
                 >
                     <span>Equipos a gestionar</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_base_fase'] ?? 0) }}</strong>
-                    <p>Equipos que requieren mantenimiento durante el semestre.</p>
+                    <p>Equipos que requieren mantenimiento durante el periodo.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--warning reportes-metric-link"
                     href="{{ route('panel.reportes.equipos-nuevos', $periodoQuery) }}"
-                    aria-label="Ver equipos no exigibles del semestre"
+                    aria-label="Ver equipos no exigibles del periodo"
                 >
                     <span>Equipos no exigibles</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_no_exigibles'] ?? 0) }}</strong>
-                    <p>Equipos que no requieren mantenimiento en este semestre.</p>
+                    <p>Equipos que no requieren mantenimiento en este periodo.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--success reportes-metric-link"
@@ -199,7 +200,7 @@
                 >
                     <span>Ejecutados</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_realizados'] ?? 0) }}</strong>
-                    <p>Equipos con mantenimiento realizado durante el semestre.</p>
+                    <p>Equipos con mantenimiento realizado durante el periodo.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--primary reportes-metric-link"
@@ -208,7 +209,7 @@
                 >
                     <span>Programados</span>
                     <strong>{{ $formatearNumero($resumenSemestral['total_programados'] ?? 0) }}</strong>
-                    <p>Equipos con mantenimiento programado en el semestre y aún sin ejecutar.</p>
+                    <p>Equipos con mantenimiento programado en el periodo y aún sin ejecutar.</p>
                 </a>
                 <a
                     class="reportes-metric reportes-metric--warning reportes-metric-link"
@@ -220,8 +221,6 @@
                     <p>Equipos cuyo mantenimiento aún debe realizarse, incluidos los programados.</p>
                 </a>
             </div>
-            @if (($resumenSemestral['total_sin_clasificar'] ?? 0) > 0)
-            @endif
         </section>
 
         <section class="card panel-card">
@@ -295,7 +294,7 @@
             <div class="panel-card-header">
                 <div class="panel-title-block">
                     <h2 class="panel-section-title">Actividad reciente</h2>
-                    <p class="muted panel-section-subtitle">Últimas programaciones y ejecuciones del semestre</p>
+                    <p class="muted panel-section-subtitle">Últimas programaciones y ejecuciones del periodo</p>
                 </div>
             </div>
 
@@ -333,7 +332,7 @@
                         <span class="empty-state-icon" aria-hidden="true">0</span>
                         <div>
                             <strong>No hay actividad reciente</strong>
-                            <p class="muted">No hay programaciones ni ejecuciones para el semestre consultado.</p>
+                            <p class="muted">No hay programaciones ni ejecuciones para el periodo consultado.</p>
                         </div>
                     </div>
                 @endif

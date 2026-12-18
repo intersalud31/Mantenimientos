@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ $titulo ?? 'Ejecutados' }}</title>
+    <title>{{ $titulo ?? 'Mantenimientos realizados' }}</title>
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
 </head>
@@ -46,10 +46,10 @@
         'showModuleContext' => false,
     ])
 <main class="wrap">
-    <section class="module-header" aria-label="Ejecutados">
+    <section class="module-header" aria-label="Mantenimientos realizados">
         <div class="module-header-copy">
-            <h1 class="module-header-title">Ejecutados</h1>
-            <p class="module-header-subtitle">Historial operativo de mantenimientos ejecutados durante el periodo seleccionado.</p>
+            <h1 class="module-header-title">Mantenimientos realizados</h1>
+            <p class="module-header-subtitle">Historial de mantenimientos realizados durante el periodo seleccionado.</p>
         </div>
     </section>
 

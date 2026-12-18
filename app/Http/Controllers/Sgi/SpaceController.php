@@ -16,7 +16,7 @@ final class SpaceController extends Controller
     public function index(Request $request)
     {
         $v=$request->validate(['q'=>['nullable','string','max:200']]);
-        return view('sgi.spaces.index',$this->spaces->catalog($this->guard,$v['q'] ?? ''));
+        return view('sgi.spaces.index',$this->spaces->catalog($this->guard,$v['q'] ?? '',(int)$request->session()->get('created_space_id',0)));
     }
 
     public function show(Request $request, int $id)
@@ -29,9 +29,11 @@ final class SpaceController extends Controller
 
     public function store(Request $request)
     {
+        $context=$request->validate(['q'=>['nullable','string','max:200']]);
         try { $id=$this->spaces->save($this->guard,$request->all()); }
         catch (DomainException $e) { throw ValidationException::withMessages(['space'=>$e->getMessage()]); }
-        return redirect()->route('sgi.spaces.show',$id)->with('success','Espacio guardado correctamente.');
+        return redirect()->route('sgi.spaces.index',array_filter(['q'=>$context['q'] ?? '']))
+            ->with('success','Ubicación registrada correctamente')->with('created_space_id',$id);
     }
 
     public function element(int $id)

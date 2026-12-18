@@ -32,7 +32,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'index'])->whereNumber('id')->name('panel.equipo.asignaciones');
     Route::post('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'store'])->whereNumber('id')->name('panel.equipo.reasignar');
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
-    Route::get('/panel/configuracion/tecnicos', [PanelController::class, 'configuracion'])->name('panel.configuracion.tecnicos');
+    Route::get('/panel/configuracion/tecnicos', fn () => redirect()->route('panel.programados'))->name('panel.configuracion.tecnicos');
     Route::get('/panel/configuracion/estados', [PanelController::class, 'configuracion'])->name('panel.configuracion.estados');
     Route::get('/panel/configuracion/equipos', fn () => redirect()->route('panel.usuarios', ['estado_usuario' => 'all']))
         ->name('panel.configuracion.equipos');
@@ -59,6 +59,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
 Route::middleware(['auth', 'can:manage-access-accounts'])->group(function () {
     Route::get('/configuracion/cuentas', [\App\Http\Controllers\AccountAdministrationController::class, 'index'])->name('panel.configuracion.cuentas');
     Route::post('/configuracion/cuentas', [\App\Http\Controllers\AccountAdministrationController::class, 'store'])->name('panel.configuracion.cuentas.store');
+    Route::post('/configuracion/cuentas/{id}', [\App\Http\Controllers\AccountAdministrationController::class, 'update'])->whereNumber('id')->name('panel.configuracion.cuentas.update');
 });
 
 // SGI security administration remains independent from operational planning.

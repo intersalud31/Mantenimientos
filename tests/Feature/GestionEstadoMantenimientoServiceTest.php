@@ -13,6 +13,19 @@ class GestionEstadoMantenimientoServiceTest extends TestCase
 {
     use DatabaseTransactions;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fixtures add up to twenty business days: keep them inside one semester.
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-09-02 10:00:00'));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->travelBack();
+        parent::tearDown();
+    }
+
     public function test_no_programado_a_programado_materializa_y_programa_el_mantenimiento(): void
     {
         $periodo = app(SemestreService::class)->actual();

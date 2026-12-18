@@ -12,11 +12,11 @@ final class SpaceService
 {
     public function __construct(private readonly Connection $db, private readonly SgiAccess $access, private readonly PlanningService $planning) {}
 
-    public function catalog(Guard $guard, string $search = ''): array
+    public function catalog(Guard $guard, string $search = '', int $createdSpaceId = 0): array
     {
         $data=$this->planning->catalog($guard);
         $needle=mb_strtolower(trim($search),'UTF-8');
-        $data['spaceRows']=$data['spaces']->filter(fn ($s)=>$needle==='' || str_contains(mb_strtolower($s->name.' '.$s->site,'UTF-8'),$needle))
+        $data['spaceRows']=$data['spaces']->filter(fn ($s)=>(int)$s->id===$createdSpaceId || $needle==='' || str_contains(mb_strtolower($s->name.' '.$s->site,'UTF-8'),$needle))
             ->map(fn ($s)=>['space'=>$s,'elements'=>$data['elements']->where('space_id',$s->id)->count()]);
         $data['unlocated']=$data['elements']->whereNull('space_id')->count();
         return $data;
@@ -62,18 +62,22 @@ final class SpaceService
             'request_id'=>['required','uuid'],'source_space'=>['required','integer','min:0'],
             'entry_kind'=>['required','in:units,group,intervention'],'unit_count'=>['required','integer','min:1','max:100'],
             'with_plan'=>['nullable','boolean'],
+            'unit_codes'=>['nullable','array','max:100'],
+            'unit_codes.*'=>['nullable','string','max:100','distinct:ignore_case'],
         ])->validate();
         return $this->mutate($guard,'space.units_added',$input,function ($actor) use ($guard,$input,$v) {
             $space=$this->space((int)$v['source_space']);
             if ($v['entry_kind']==='intervention' && !$space) throw new DomainException('Selecciona un espacio para registrar su intervención.');
             $count=$v['entry_kind']==='units' ? (int)$v['unit_count'] : 1;
+            if (count($v['unit_codes'] ?? []) > $count) throw new DomainException('La cantidad de códigos supera la cantidad de equipos.');
             if ($count>1 && !empty($input['code'])) throw new DomainException('El código físico es individual. Déjalo vacío para un alta de varias unidades.');
             $ids=[];
             for ($i=0;$i<$count;$i++) {
                 $element=array_merge($input,['id'=>null,'version'=>0,'space_id'=>$space?->id,
+                    'code'=>array_key_exists('unit_codes',$v) && $v['entry_kind']==='units' ? ($v['unit_codes'][$i] ?? null) : ($input['code'] ?? null),
                     'mode'=>match($v['entry_kind']) {'units'=>'individual','group'=>'quantity','intervention'=>'space'},
                     'quantity'=>$v['entry_kind']==='group' ? ($input['quantity'] ?? null) : 1,'active'=>1,
-                    'area_process'=>$space?->name,'location'=>$space?->site]);
+                    'area_process'=>$space?->name ?? ($input['area_process'] ?? null),'location'=>$space?->site ?? ($input['location'] ?? null)]);
                 if (!empty($v['with_plan'])) {
                     $element=array_merge($element,['plan_id'=>null,'plan_version'=>0,'plan_quantity'=>$element['quantity'],'plan_active'=>1]);
                     $ids[]=$this->planning->saveScheduleRow($guard,$element);

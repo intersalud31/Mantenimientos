@@ -1,7 +1,7 @@
 @extends('sgi.layout')
-@section('title','Ejecutados SGI')
+@section('title','Ejecutadas')
 @section('content')
-<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Ejecutados</h1><p class="module-header-subtitle">Historial de inspecciones y mantenimientos realizados.</p></div></section>
+<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Ejecutadas</h1><p class="module-header-subtitle">Historial de intervenciones realizadas.</p></div></section>
 <section class="card panel-card sgi-asset-search"><div class="panel-card-header"><h2 class="panel-section-title">Buscar equipos y activos</h2></div><x-panel.live-search :action="route('sgi.executed')" name="q" label="Buscar actividades" placeholder="Equipo, código, área o ubicación" :value="request('q','')" target="#sgi-executed-list" /></section>
 <section class="card panel-card"><div id="sgi-executed-list"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Historial de intervenciones</h2><p class="muted panel-section-subtitle">{{ $rows->total() }} resultados · Página {{ $rows->currentPage() }} de {{ $rows->lastPage() }}</p></div></div><div class="panel-table-shell"><table class="panel-table sgi-execution-table"><thead><tr><th>Equipo / Activo</th><th>Área / Proceso</th><th>Intervención</th><th>Fecha programada</th><th>Fecha de ejecución</th><th>Realizado por</th><th>Observaciones</th><th>Constancia</th><th>Acciones</th></tr></thead><tbody>
 @forelse($rows as $row)<tr>

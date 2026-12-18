@@ -10,10 +10,10 @@
 <body class="dashboard-modern">
     @include('panel.partials.topbar-saas', [
         'activeRoute' => ($modo ?? '') === 'programados' ? 'panel.programados' : 'panel.proximos',
-        'pageTitle' => ($modo ?? '') === 'programados' ? 'Programados' : 'Próximos',
+        'pageTitle' => ($modo ?? '') === 'programados' ? 'Mantenimientos programados' : 'Pendientes por programar',
         'pageSubtitle' => ($modo ?? '') === 'programados'
-            ? 'Mantenimientos ya agendados para ejecución.'
-            : 'Seguimiento de mantenimientos pendientes.',
+            ? 'Consulta los mantenimientos con fecha programada.'
+            : 'Mantenimientos pendientes de programación.',
         'periodoConsulta' => $periodoConsulta ?? null,
         'showModuleContext' => false,
     ])
@@ -81,7 +81,7 @@
         <div id="{{ $listadoId }}">
         <div class="panel-card-header">
             <div class="panel-title-block">
-                <h2 class="panel-section-title">{{ $esProximos ? 'Mantenimientos por programar' : 'Mantenimientos programados' }}</h2>
+                <h2 class="panel-section-title">{{ $esProximos ? 'Pendientes por programar' : 'Mantenimientos programados' }}</h2>
                 <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ $pagina ?? 1 }} de {{ $totalPaginas ?? 1 }}</p>
             </div>
         </div>
@@ -372,15 +372,6 @@
                                 <label>Fecha programada</label>
                                 <input type="text" class="input-fecha-programar tabla-programados-columna-fecha" data-maintenance-programmed-date-display readonly>
                             </div>
-                            <div class="field">
-                                <label for="tecnico_id_programado">Realizado por</label>
-                                <select id="tecnico_id_programado" class="maintenance-modal-select" name="tecnico_id" required>
-                                    <option value="">Selecciona una persona</option>
-                                    @foreach (($tecnicos ?? []) as $tecnico)
-                                        <option value="{{ $tecnico['id'] }}">{{ $tecnico['nombre'] }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
                             <div class="field maintenance-modal-full">
                                 <label>Observaciones</label>
                                 <textarea name="observaciones" rows="4"></textarea>
@@ -401,21 +392,18 @@
                                         <label class="maintenance-upload-card" for="constancia_pdf_programado">
                                             <span class="maintenance-upload-icon" aria-hidden="true">
                                                 <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                                    <path d="M6 2h8l4 4v16H6z" fill="currentColor" opacity=".16"></path>
-                                                    <path d="M14 2v6h6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"></path>
-                                                    <path d="M8 12h8M8 16h8M8 8h3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"></path>
+                                                    <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10l-7-7Z M13 3v7h7 M12 18v-6 M9.5 14.5 12 12l2.5 2.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"></path>
                                                 </svg>
                                             </span>
                                             <span class="maintenance-upload-copy">
-                                                <strong>Seleccionar constancia en PDF</strong>
-                                                <span>Haz clic o arrastra el archivo aquí</span>
-                                                <small>Solo PDF.</small>
+                                                <strong>Seleccionar archivo PDF</strong>
+                                                <span>O arrastra el archivo aquí</span>
                                             </span>
                                         </label>
                                     </div>
-                                    <div class="maintenance-upload-footer">
+                                    <div class="maintenance-upload-footer" data-maintenance-file-footer hidden>
                                         <span class="maintenance-upload-name" data-maintenance-file-name>Sin archivo seleccionado</span>
-                                        <button type="button" class="btn btn-ghost maintenance-upload-clear" data-maintenance-file-clear>Quitar</button>
+                                        <button type="button" class="btn btn-ghost maintenance-upload-clear" data-maintenance-file-clear>Quitar archivo</button>
                                     </div>
                                 </div>
                             </div>

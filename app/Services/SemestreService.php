@@ -17,8 +17,8 @@ class SemestreService
 
     public function rango(int $anio, int $semestre): array
     {
-        $semestre = $semestre === 2 ? 2 : 1;
-        $inicio = $semestre === 1
+        $semestre = in_array($semestre, [0, 1, 2], true) ? $semestre : 1;
+        $inicio = $semestre !== 2
             ? sprintf('%04d-01-01', $anio)
             : sprintf('%04d-07-01', $anio);
         $fin = $semestre === 1
@@ -32,7 +32,7 @@ class SemestreService
             'fin' => $fin,
             'inicio_at' => $inicio . ' 00:00:00',
             'fin_at' => $fin . ' 23:59:59',
-            'etiqueta' => sprintf('Semestre %d de %d', $semestre, $anio),
+            'etiqueta' => $semestre === 0 ? 'Todo el año '.$anio : sprintf('Semestre %d de %d', $semestre, $anio),
         ];
     }
 
@@ -46,7 +46,7 @@ class SemestreService
             $anio = (int) $actual['anio'];
         }
 
-        if (!in_array($semestre, [1, 2], true)) {
+        if (!in_array($semestre, [0, 1, 2], true)) {
             $semestre = (int) $actual['semestre'];
         }
 

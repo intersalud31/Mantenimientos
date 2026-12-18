@@ -1071,12 +1071,14 @@ document.addEventListener('DOMContentLoaded', function () {
       var fileInput = fileDropzone.querySelector('[data-maintenance-file-input]');
       var fileName = fileDropzone.querySelector('[data-maintenance-file-name]');
       var clearButton = fileDropzone.querySelector('[data-maintenance-file-clear]');
+      var fileFooter = fileDropzone.querySelector('[data-maintenance-file-footer]');
       var defaultLabel = fileName ? fileName.textContent || 'Sin archivo seleccionado' : 'Sin archivo seleccionado';
       if (!fileInput || !fileName) {
         return;
       }
       var updateState = function updateState() {
         var file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+        if (fileFooter) fileFooter.hidden = !file;
         if (file) {
           fileDropzone.classList.add('maintenance-upload--has-file');
           fileName.textContent = file.name;

@@ -72,7 +72,7 @@ final class SgiSecurityTest extends TestCase
         ]);
         self::assertSame('superadmin',DB::table('usuarios_sistema')->where('id',$superId)->value('rol'));
         $this->login(1);
-        $this->get(route('panel.configuracion.cuentas'))->assertOk()->assertSee('Cuentas de acceso')
+        $this->get(route('panel.configuracion.cuentas'))->assertOk()->assertSee('Usuarios registrados')
             ->assertSee('Cuenta SGI')->assertSee('aria-controls="app-module-panel-config"',false)
             ->assertSee('aria-current="page"',false)->assertDontSee('Acceso inicial');
         $this->login(3);
@@ -146,6 +146,36 @@ final class SgiSecurityTest extends TestCase
             ->assertSee('value="admin_sgi"',false);
     }
 
+    public function test_users_modal_http_creation_and_privilege_restrictions(): void
+    {
+        $this->manager()->bootstrap(1,'sgi_persistence_test','Synthetic bootstrap');
+        DB::table('usuarios_sistema')->where('id',3)->update(['rol'=>'superadmin']);
+        $this->login(3);
+        foreach (['superadmin','admin_ti','admin_sgi'] as $role) {
+            $this->post(route('panel.configuracion.cuentas.store'),[
+                'nombre'=>'Usuario '.$role,'correo'=>$role.'@example.test',
+                'password'=>'Secure-passphrase-2026','password_confirmation'=>'Secure-passphrase-2026',
+                'functional_role'=>$role,
+            ])->assertRedirect(route('panel.configuracion.cuentas'))->assertSessionHas('panel_message','Usuario creado correctamente');
+            self::assertTrue(DB::table('usuarios_sistema')->where('correo',$role.'@example.test')->exists());
+        }
+        $this->from(route('panel.configuracion.cuentas'))->post(route('panel.configuracion.cuentas.store'),[
+            'nombre'=>'Nombre conservado','correo'=>'invalid','functional_role'=>'admin_ti',
+            'password'=>'Secure-passphrase-2026','password_confirmation'=>'Otra contraseña',
+        ])->assertSessionHasErrors(['correo','password'])->assertSessionHasInput('nombre','Nombre conservado');
+        self::assertNull(session()->getOldInput('password'));
+        self::assertNull(session()->getOldInput('password_confirmation'));
+        $this->get(route('panel.configuracion.cuentas'))->assertOk()->assertSee('Nombre conservado')
+            ->assertSee('aria-hidden="false"',false)->assertSee('+ Crear usuario');
+        $ti=DB::table('usuarios_sistema')->where('correo','admin_ti@example.test')->value('id');
+        $this->login($ti);
+        $this->post(route('panel.configuracion.cuentas.store'),[
+            'nombre'=>'Escalada','correo'=>'escalada@example.test','functional_role'=>'superadmin',
+            'password'=>'Secure-passphrase-2026','password_confirmation'=>'Secure-passphrase-2026',
+        ])->assertForbidden();
+        self::assertFalse(DB::table('usuarios_sistema')->where('correo','escalada@example.test')->exists());
+    }
+
     public function test_sgi_account_roles_cannot_exceed_the_creators_permissions(): void
     {
         $this->manager()->bootstrap(1,'sgi_persistence_test','Synthetic bootstrap');
@@ -192,7 +222,7 @@ final class SgiSecurityTest extends TestCase
         foreach ([
             $base,
             array_replace($base,['correo'=>'valid@example.test','password_confirmation'=>'Different-passphrase-2026']),
-            array_replace($base,['correo'=>'short@example.test','password'=>'short','password_confirmation'=>'short']),
+            array_replace($base,['correo'=>'empty@example.test','password'=>'','password_confirmation'=>'']),
         ] as $input) {
             try {
                 app(AccountAdministration::class)->create(Auth::guard(),$input);
@@ -202,6 +232,60 @@ final class SgiSecurityTest extends TestCase
                 self::assertSame(3,DB::table('usuarios_sistema')->count());
             }
         }
+    }
+
+    public function test_user_creation_accepts_short_password_and_keeps_hashing(): void
+    {
+        $this->login(3);
+        $this->post(route('panel.configuracion.cuentas.store'),[
+            'nombre'=>'Clave corta','correo'=>'short@example.test','functional_role'=>'admin_ti',
+            'password'=>'x','password_confirmation'=>'x',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('panel.configuracion.cuentas'));
+        self::assertTrue(Hash::check('x',DB::table('usuarios_sistema')->where('correo','short@example.test')->value('password_hash')));
+    }
+
+    public function test_user_edit_preserves_password_checks_duplicates_and_audits(): void
+    {
+        $this->manager()->bootstrap(1,'sgi_persistence_test','Synthetic bootstrap');
+        DB::table('usuarios_sistema')->where('id',3)->update(['rol'=>'superadmin']);$this->login(3);
+        $before=DB::table('usuarios_sistema')->where('id',2)->value('password_hash');
+        $input=['nombre'=>'Nombre editado','correo'=>'editado@example.test','functional_role'=>'preserve','estado'=>1,'password'=>'','password_confirmation'=>''];
+        $this->get(route('panel.configuracion.cuentas',['edit'=>2]))->assertOk()->assertSee('Editar usuario')->assertDontSee($before);
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasNoErrors()->assertSessionHas('panel_message','Usuario actualizado correctamente');
+        self::assertSame($before,DB::table('usuarios_sistema')->where('id',2)->value('password_hash'));
+        self::assertSame('Nombre editado',DB::table('usuarios_sistema')->where('id',2)->value('nombre'));
+        $input['correo']=DB::table('usuarios_sistema')->where('id',3)->value('correo');
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasErrors('correo');
+        $input['correo']='editado@example.test';$input['password']='nueva';$input['password_confirmation']='nueva';
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasNoErrors();
+        self::assertTrue(Hash::check('nueva',DB::table('usuarios_sistema')->where('id',2)->value('password_hash')));
+        $input['password_confirmation']='distinta';
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasErrors('password');
+        self::assertTrue(Hash::check('nueva',DB::table('usuarios_sistema')->where('id',2)->value('password_hash')));
+        self::assertSame(2,DB::table('sgi_access_audit')->where('after_state','like','%account_updated%')->count());
+    }
+
+    public function test_user_edit_role_changes_revocation_and_last_superadmin(): void
+    {
+        $this->manager()->bootstrap(1,'sgi_persistence_test','Synthetic bootstrap');
+        DB::table('usuarios_sistema')->where('id',3)->update(['rol'=>'superadmin']);$this->login(3);
+        $input=['nombre'=>'Persona','correo'=>'cambio@example.test','functional_role'=>'admin_sgi','estado'=>1];
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasNoErrors();
+        self::assertSame('usuario',DB::table('usuarios_sistema')->where('id',2)->value('rol'));
+        $this->login(2);$this->get(route('panel.configuracion.cuentas'))->assertOk();
+        $this->post(route('panel.configuracion.cuentas.update',3),$input)->assertForbidden();
+        $this->login(3);$input['functional_role']='admin_ti';
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasNoErrors();
+        self::assertSame(0,DB::table('sgi_user_roles')->where('user_id',2)->count());
+        $this->login(2);$this->get('/sgi')->assertForbidden();
+        $this->post(route('panel.configuracion.cuentas.update',3),$input)->assertForbidden();
+        $this->login(3);$input['functional_role']='preserve';$input['estado']=0;
+        $this->post(route('panel.configuracion.cuentas.update',3),array_replace($input,['correo'=>'super@example.test']))->assertSessionHasErrors('estado');
+        self::assertSame(1,(int)DB::table('usuarios_sistema')->where('id',3)->value('estado'));
+        $this->post(route('panel.configuracion.cuentas.update',3),array_replace($input,['estado'=>1,'functional_role'=>'admin_ti','correo'=>'super@example.test']))->assertSessionHasErrors('estado');
+        self::assertSame('superadmin',DB::table('usuarios_sistema')->where('id',3)->value('rol'));
+        $this->post(route('panel.configuracion.cuentas.update',2),$input)->assertSessionHasNoErrors();
+        $this->login(2);$this->get(route('panel.configuracion.cuentas'))->assertForbidden();
     }
 
     public function test_identity_deactivation_and_deletion_cannot_remove_last_effective_administrator(): void

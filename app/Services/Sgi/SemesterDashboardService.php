@@ -14,11 +14,11 @@ final class SemesterDashboardService
 
     public function summary(Guard $guard, int $year, int $semester): array
     {
-        if ($year < 1900 || $year > 2199 || !in_array($semester, [1, 2], true)) {
+        if ($year < 1900 || $year > 2199 || !in_array($semester, [0, 1, 2], true)) {
             throw new \InvalidArgumentException('Periodo SGI no valido.');
         }
         return $this->access->authorized($guard, 'sgi.read', function () use ($year, $semester) {
-            $from = sprintf('%04d-%02d-01', $year, $semester === 1 ? 1 : 7);
+            $from = sprintf('%04d-%02d-01', $year, $semester === 2 ? 7 : 1);
             $until = "$year-".($semester === 1 ? '06-30' : '12-31');
             $elements = $this->db->table('sgi_elements')->get()->keyBy('id');
             $plans = $this->db->table('sgi_plans')->get()->keyBy('id');

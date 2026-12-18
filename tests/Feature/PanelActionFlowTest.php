@@ -25,6 +25,17 @@ class PanelActionFlowTest extends TestCase
         parent::tearDown();
     }
 
+    private function postConfirmedStateChange(array $input): \Illuminate\Testing\TestResponse
+    {
+        $before=DB::table('mantenimientos')->orderBy('id')->get()->toJson();
+        $review=$this->postJson(route('panel.configuracion.preview'),$input)->assertOk()->assertJsonPath('ok',true);
+        self::assertSame($before,DB::table('mantenimientos')->orderBy('id')->get()->toJson());
+        $this->post(route('panel.configuracion.preview'),$input)->assertSessionHasErrors(['preview_hash','confirmar_cambio']);
+        self::assertSame($before,DB::table('mantenimientos')->orderBy('id')->get()->toJson());
+        $this->post(route('panel.configuracion.preview'),$input+['preview_hash'=>str_repeat('0',64),'confirmar_cambio'=>1])->assertSessionHas('panel_error');
+        self::assertSame($before,DB::table('mantenimientos')->orderBy('id')->get()->toJson());
+        return $this->post(route('panel.configuracion.preview'),$input+['preview_hash'=>$review->json('preview.hash'),'confirmar_cambio'=>1]);
+    }
     public function test_pdf_de_evidencia_se_puede_ver_y_descargar(): void
     {
         $this->actingAs($this->makeLegacyUser(1001, 'Admin PDF', 'pdf@example.com', 'admin'));
@@ -234,8 +245,8 @@ class PanelActionFlowTest extends TestCase
         $response->assertSee('data-panel-live-search-target="#tabla-programados"', false);
         $response->assertSee('id="tabla-programados"', false);
         $response->assertSee('Fecha de programación');
-        $response->assertSee('Realizado por');
-        $response->assertSee('Selecciona una persona');
+        $response->assertDontSee('data-person-add', false);
+        $response->assertDontSee('name="tecnico_id"', false);
         $response->assertSee('Seleccionar constancia en PDF');
         $response->assertSee('data-maintenance-date-trigger', false);
         $response->assertSee('data-maintenance-date-max', false);
@@ -361,7 +372,7 @@ class PanelActionFlowTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $response = $this->post(route('panel.configuracion.preview'), [
+        $response = $this->postConfirmedStateChange([
             'busqueda_usuario' => 'Activo 123',
             'estado_destino' => 'programado',
             'fecha_programada' => $fechaProgramada,
@@ -389,7 +400,7 @@ class PanelActionFlowTest extends TestCase
         $vista->assertOk();
         $vista->assertSee('Activo 123');
         $vista->assertSee('Programado');
-        $vista->assertSee('Aplicar cambio de estado');
+        $vista->assertSee('Cambiar estado');
         $vista->assertDontSee('1. Buscar usuario', false);
         $vista->assertDontSee('2. Confirmar objetivo', false);
         $vista->assertDontSee('3. Confirmar cambio', false);
@@ -446,7 +457,7 @@ class PanelActionFlowTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $response = $this->post(route('panel.configuracion.preview'), [
+        $response = $this->postConfirmedStateChange([
             'busqueda_usuario' => 'Nombre no relevante',
             'codigo_activo' => 991123,
             'estado_destino' => 'programado',
@@ -2418,19 +2429,11 @@ class PanelActionFlowTest extends TestCase
             'updated_at' => now()->subDay(),
         ]);
 
-        $tecnicoId = DB::table('tecnicos')->insertGetId([
-            'nombre' => 'Tecnico Hechos',
-            'estado' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
         $response = $this->withServerVariables([
             'REMOTE_ADDR' => '10.20.30.42',
         ])->post(route('panel.programados.hecho'), [
             'mantenimiento_id' => $mantenimientoId,
             'fecha_ejecucion' => $fechaEjecucion,
-            'tecnico_id' => $tecnicoId,
             'observaciones' => 'Cliente confirmó disponibilidad.',
             'constancia_pdf' => $pdf = UploadedFile::fake()->create('constancia.pdf', 120, 'application/pdf'),
             'q_programados' => 'Maria Paula',
@@ -2454,7 +2457,7 @@ class PanelActionFlowTest extends TestCase
             'id' => $mantenimientoId,
             'estado' => 'realizado',
             'fecha_ejecucion' => $fechaEjecucion,
-            'tecnico_responsable' => 'Tecnico Hechos',
+            'tecnico_responsable' => null,
             'observaciones' => 'Cliente confirmó disponibilidad.',
             'evidencia_pdf' => 'constancias/' . $mantenimientoId . '/' . $pdf->hashName(),
         ]);
@@ -2462,6 +2465,7 @@ class PanelActionFlowTest extends TestCase
             'id' => $mantenimientoAnteriorId,
             'estado' => 'realizado',
             'fecha_ejecucion' => $fechaEjecucionAnterior,
+            'tecnico_responsable' => 'Tecnico Anterior',
         ]);
         $this->assertDatabaseHas('usuarios', [
             'id' => $usuarioId,
@@ -2488,7 +2492,7 @@ class PanelActionFlowTest extends TestCase
         $this->assertSame('Programado de prueba para hechos.', (string) ($datosAntes['observaciones'] ?? ''));
         $this->assertSame('realizado', (string) ($datosDespues['estado'] ?? ''));
         $this->assertSame($fechaEjecucion, (string) ($datosDespues['fecha_ejecucion'] ?? ''));
-        $this->assertSame('Tecnico Hechos', (string) ($datosDespues['tecnico_responsable'] ?? ''));
+        $this->assertNull($datosDespues['tecnico_responsable'] ?? null);
         $this->assertSame('Cliente confirmó disponibilidad.', (string) ($datosDespues['observaciones'] ?? ''));
         $this->assertSame('constancias/' . $mantenimientoId . '/' . $pdf->hashName(), (string) ($datosDespues['evidencia_pdf'] ?? ''));
 

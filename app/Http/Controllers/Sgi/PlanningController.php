@@ -95,6 +95,14 @@ final class PlanningController extends Controller
     public function schedule(Request $request)
     {
         return $this->write(function () use ($request) {
+            if ($request->input('scope')==='schedule-create') {
+                $input=$this->planInput($request);
+                $input['rule']['start_is_first']=true;
+                $input['with_plan']=1;
+                $input['source_space']=$request->input('space_id',0) ?: 0;
+                $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);
+                return redirect()->route('sgi.index')->with('success',count($ids).' equipo(s)/activo(s) registrado(s) correctamente.');
+            }
             if ($request->input('scope')==='space') {
                 $input=$request->boolean('with_plan') ? $this->planInput($request) : $request->all();
                 $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);

@@ -39,7 +39,19 @@ class GestionEstadoMantenimientoService
 
         $destinos = [];
         foreach ([self::DESTINO_NO_PROGRAMADO, self::DESTINO_PROGRAMADO, self::DESTINO_EJECUTADO] as $destino) {
-            $destinos[] = $this->construirOpcionBase($estadoActualValor, $destino);
+            $opcion=$this->construirOpcionBase($estadoActualValor,$destino);
+            $opcion['seleccionable']=false;
+            if ((int)$usuario['estado_usuario']===1 && $estadoActualValor!=='' && $estadoActualValor!==$destino) {
+                if ($estadoActualValor===self::DESTINO_EJECUTADO || $destino===self::DESTINO_NO_PROGRAMADO) {
+                    $evaluada=$this->evaluarTransicion($usuario,$periodo,$estadoActualValor,$destino,[],false);
+                    $opcion['seleccionable']=(bool)($evaluada['permitido'] ?? false);
+                } elseif ($estadoActualValor===self::DESTINO_NO_PROGRAMADO) {
+                    $opcion['seleccionable']=(bool)($this->resolverPendienteProgramable((int)$usuario['id'],$periodo,false)['ok'] ?? false);
+                } else {
+                    $opcion['seleccionable']=count($this->buscarCandidatosProgramadosParaEjecucion((int)$usuario['id'],$periodo,false))===1;
+                }
+            }
+            $destinos[]=$opcion;
         }
 
         return [

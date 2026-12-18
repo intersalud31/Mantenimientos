@@ -23,8 +23,8 @@ body.dashboard-modern .equipment-page .user-modal-grid { gap:18px; }
 body.dashboard-modern .equipment-page .field[hidden] { display:none; }
 .equipment-page .field-actions { display:flex; justify-content:flex-end; margin-top:20px; }
 .equipment-page [data-recipient-equipment]:empty { display:none; }
-.equipment-page .equipment-return-confirm { display:flex; align-items:flex-start; gap:10px; margin:18px 0 0; font-weight:400; }
-.equipment-page .equipment-return-confirm input[type="checkbox"] { width:18px; height:18px; min-height:18px; flex:0 0 18px; margin:2px 0 0; }
+.equipment-page .equipment-return-confirm { display:flex; align-items:center; gap:10px; min-height:44px; margin:12px 0 0; font-weight:400; cursor:pointer; }
+.equipment-page .equipment-return-confirm input[type="checkbox"] { width:18px; height:18px; min-height:18px; flex:0 0 18px; margin:0; }
 .equipment-page [data-existing-recipient] { position:relative; }
 .equipment-page .recipient-options { box-sizing:border-box; position:absolute; inset:100% 0 auto; z-index:30; margin-top:6px; padding:6px; max-height:280px; max-height:min(280px,45vh); overflow-y:auto; overscroll-behavior:contain; border:1px solid #dce5f2; border-radius:12px; background:#fff; box-shadow:0 12px 28px rgba(15,23,42,.12); }
 .equipment-page .recipient-option { display:flex; flex-direction:column; gap:4px; padding:10px 12px; min-height:44px; box-sizing:border-box; border-radius:8px; cursor:pointer; color:#0f172a; overflow-wrap:anywhere; }
@@ -33,11 +33,17 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
 .equipment-page .recipient-option small { color:#64748b; }
 .equipment-page [data-recipient-empty] { padding:10px 12px; margin:0; }
 .equipment-return-fields { max-width:420px; }
+.equipment-return-info { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 24px; margin:0 0 12px; }
+.equipment-return-info dt { color:#64748b; font-size:13px; margin-bottom:4px; }
+.equipment-return-info dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
+.equipment-return-message { margin:0 0 18px; }
+#equipment-return .field-actions { margin-top:12px; }
 @media(max-width:640px) {
  .equipment-page .panel-card { padding:18px; }
  body.dashboard-modern .equipment-page .user-modal-grid { grid-template-columns:minmax(0,1fr); }
  .equipment-page .field-actions .btn { width:100%; }
  .equipment-page .panel-table { min-width:600px; }
+ .equipment-return-info { grid-template-columns:minmax(0,1fr); }
 }
 </style>
 </head><body class="dashboard-modern">
@@ -61,6 +67,7 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
 <input type="hidden" name="accion" value="asignar">
 <input type="hidden" name="expected_recipient" value="" data-recipient-name>
 <div class="user-modal-grid">
+<div class="field field-wide"><button class="btn btn-ghost" type="button" data-recipient-mode aria-pressed="false">Registrar nueva persona</button></div>
 <div class="field field-wide" data-existing-recipient>
 <label for="recipient-search">Destinatario</label>
 <input id="recipient-search" type="text" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="assignment-people" placeholder="Busca por nombre o correo corporativo" autocomplete="off" required>
@@ -69,7 +76,6 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
 <p class="muted" data-recipient-empty hidden>No se encontraron personas. Puedes registrar una nueva.</p>
 </div>
 </div>
-<div class="field field-wide"><button class="btn btn-ghost" type="button" data-recipient-mode>Registrar nueva persona</button></div>
 <select id="assignment-recipient" name="destinatario" hidden aria-hidden="true" tabindex="-1"><option value="">Seleccione una persona</option><option value="new" @selected(old('destinatario')==='new')>Registrar nueva persona</option>@foreach($people as $person)<option value="{{ $person['key'] }}" data-name="{{ $person['name'] }}" data-email="{{ $person['email'] }}" data-equipment="{{ implode(', ',$person['equipment']) }}" @selected(old('destinatario')===$person['key'])>{{ $person['name'] }}{{ $person['email'] ? ' · '.$person['email'] : '' }}</option>@endforeach</select>
 <div class="field" data-person-name><label for="assignment-name">Nombre completo</label><input id="assignment-name" name="nombre" maxlength="150" value="{{ old('nombre') }}" autocomplete="name"></div>
 <div class="field" data-person-email><label for="assignment-email">Correo corporativo</label><input id="assignment-email" name="correo" type="email" maxlength="254" value="{{ old('correo') }}" autocomplete="email"></div>
@@ -84,8 +90,10 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
 </form></div></details>
 @unless($available)
 <details class="card panel-card equipment-action" id="equipment-return" @if($errors->any() && old('accion') === 'devolver') open @endif>
-<summary><div><h2 class="panel-section-title">Devolver equipo</h2><p class="muted panel-section-subtitle">Dejar disponible sin asignar a otra persona.</p></div></summary>
-<div class="equipment-action-body"><p class="muted">Cierra la asignación de {{ $equipment->nombre }} y deja el computador disponible, conservando su área e historial.</p>
+<summary><div><h2 class="panel-section-title">Devolver equipo</h2></div></summary>
+<div class="equipment-action-body">
+<dl class="equipment-return-info"><div><dt>Código de activo</dt><dd>{{ $equipment->codigo_activo }}</dd></div><div><dt>Responsable actual</dt><dd>{{ $equipment->nombre }}</dd></div></dl>
+<p class="muted equipment-return-message">El equipo quedará disponible para una nueva asignación y conservará su historial</p>
 <form method="post" action="{{ route('panel.equipo.reasignar',['id'=>$equipment->id] + request()->only('page','area_id','q_usuarios','estado_usuario','asignacion')) }}">@csrf
 @include('panel.partials.asignacion-precondiciones',['returnForm'=>true])
 <input type="hidden" name="accion" value="devolver"><div class="field equipment-return-fields"><label for="return-date">Fecha de devolución</label><input id="return-date" name="fecha_inicio" type="date" required min="{{ $periods[0]['from'] ?? '' }}" max="{{ now('America/Bogota')->format('Y-m-d') }}" value="{{ old('accion') === 'devolver' ? old('fecha_inicio',now('America/Bogota')->format('Y-m-d')) : now('America/Bogota')->format('Y-m-d') }}"></div>
@@ -130,6 +138,7 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
         recipient.value=option.value; search.value=display(option); closeOptions(); update();
     }
     function openOptions() {
+        if (search.disabled || recipient.value==='new') { closeOptions(); return; }
         const query=recipient.value && search.value===display(recipient.selectedOptions[0]) ? '' : normalize(search.value);
         matches=choices.filter(option=>normalize(display(option)).includes(query));
         list.replaceChildren();
@@ -152,7 +161,6 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
         popup.style.maxHeight=Math.max(44,Math.min(280,openAbove ? above-6 : below))+'px';
         search.setAttribute('aria-expanded','true'); highlight(-1);
     }
-    search.addEventListener('focus',openOptions);
     search.addEventListener('click',openOptions);
     search.addEventListener('blur',closeOptions);
     search.addEventListener('keydown',event=>{
@@ -172,7 +180,8 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
         const missing=!!recipient.value && !option.dataset.email;
         form.querySelector('[data-existing-recipient]').hidden=fresh;
         search.disabled=fresh; search.required=!fresh;
-        modeButton.textContent=fresh ? 'Elegir persona existente' : 'Registrar nueva persona';
+        modeButton.textContent=fresh ? 'Buscar persona existente' : 'Registrar nueva persona';
+        modeButton.setAttribute('aria-pressed',String(fresh));
         search.setCustomValidity(!fresh && search.value && !recipient.value ? 'Selecciona una persona de las sugerencias o registra una nueva.' : '');
         form.querySelector('[data-person-name]').hidden=!fresh; name.disabled=!fresh; name.required=fresh;
         form.querySelector('[data-person-email]').hidden=!missing; email.disabled=!missing; email.required=missing;
@@ -193,7 +202,7 @@ body.dashboard-modern .equipment-page .field[hidden] { display:none; }
     modeButton.addEventListener('click',() => {
         recipient.value=recipient.value==='new' ? '' : 'new';
         search.value=''; closeOptions(); update();
-        (recipient.value==='new' ? name : search).focus();
+        modeButton.focus({preventScroll:true});
     });
     form.addEventListener('input',update); form.addEventListener('change',update); update();
 })();

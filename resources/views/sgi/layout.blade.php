@@ -19,10 +19,21 @@
         body.sgi input:not([type=checkbox]),body.sgi select,body.sgi textarea {width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a}
         body.sgi .sgi-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
         body.sgi .sgi-scroll {overflow-x:auto;max-width:100%}
+        body.sgi .sgi-scroll-proxy {position:fixed;z-index:35;left:var(--sgi-scroll-left,0);bottom:8px;width:var(--sgi-scroll-width,100%);height:16px;overflow-x:auto;overflow-y:hidden;border:0;border-radius:8px;background:#f1f3f5;box-shadow:none;scrollbar-width:auto;scrollbar-color:#9ca3af #f1f3f5;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+        body.sgi .sgi-scroll-proxy[hidden] {display:none}
+        body.sgi .sgi-scroll-proxy > div {height:1px}
+        body.sgi .sgi-scroll-proxy::-webkit-scrollbar {height:12px}
+        body.sgi .sgi-scroll-proxy::-webkit-scrollbar-track {background:#f1f3f5;border-radius:8px}
+        body.sgi .sgi-scroll-proxy::-webkit-scrollbar-thumb {background:#9ca3af;border:2px solid #f1f3f5;border-radius:8px}
+        body.sgi .sgi-scroll-proxy::-webkit-scrollbar-thumb:hover {background:#6b7280}
+        body.sgi .sgi-scroll-proxy:focus-visible {outline:2px solid #9ca3af;outline-offset:2px}
         body.sgi .sgi-scroll table {width:100%;min-width:620px}
-        body.sgi .sgi-scroll .sgi-schedule {min-width:1150px}
-        body.sgi .sgi-schedule th,body.sgi .sgi-schedule td {white-space:normal;overflow-wrap:anywhere;vertical-align:top}
-        body.sgi .sgi-schedule th {overflow-wrap:normal}
+        body.sgi .sgi-scroll .sgi-schedule {min-width:1050px}
+        body.sgi .sgi-schedule th,body.sgi .sgi-schedule td {white-space:normal;overflow-wrap:normal;word-break:normal;vertical-align:top}
+        body.sgi .sgi-schedule td:nth-child(2) {min-width:12rem}
+        body.sgi .sgi-schedule td:nth-child(3),body.sgi .sgi-schedule td:nth-child(4) {min-width:10rem}
+        body.sgi .sgi-schedule td:nth-child(6),body.sgi .sgi-schedule td:nth-child(7),body.sgi .sgi-schedule td:nth-child(8) {min-width:11rem}
+        body.sgi .sgi-schedule td:nth-child(9) {min-width:8rem}
         body.sgi .sgi-schedule th:last-child,body.sgi .sgi-schedule td:last-child {width:90px;min-width:90px;white-space:nowrap;overflow-wrap:normal}
         body.sgi .sgi-schedule td:last-child .btn {white-space:nowrap;word-break:normal;overflow-wrap:normal;min-width:72px;padding:8px 12px;box-sizing:border-box;justify-content:center}
         body.sgi .sgi-message {padding:14px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;margin-bottom:16px}
@@ -42,7 +53,7 @@
 </head>
 <body class="dashboard-modern sgi">
 @include('panel.partials.topbar-saas', ['module'=>'sgi','brand'=>'Mantenimientos SGI',
-    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.dashboard') ? 'Dashboard SGI' : (request()->routeIs('sgi.upcoming') ? 'Próximos SGI' : (request()->routeIs('sgi.programmed') ? 'Programados SGI' : (request()->routeIs('sgi.executed') ? 'Ejecutados SGI' : 'Cronograma SGI'))),'showModuleContext'=>false])
+    'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.dashboard') ? 'Resumen de intervenciones' : (request()->routeIs('sgi.upcoming') ? 'Por programar' : (request()->routeIs('sgi.programmed') ? 'Programadas' : (request()->routeIs('sgi.executed') ? 'Ejecutadas' : (request()->routeIs('sgi.spaces.*') ? 'Inventario por ubicación' : 'Cronograma')))),'showModuleContext'=>false])
 <main class="wrap @yield('main-class')" id="sgi-content">
     <div role="status" aria-live="polite">
         @if(!$__env->hasSection('hide-success') && session('success'))<p class="sgi-message">{{ session('success') }}</p>@endif
@@ -67,7 +78,7 @@ document.addEventListener('click', event => {
     const group=form.querySelector('[data-space-group-quantity]');group.hidden=kind!=='group';
     group.querySelector('input').disabled=kind!=='group';
     const title=modal.querySelector('#sgi-asset-title');
-    title.textContent=kind==='group' ? 'Registrar conjunto' : (kind==='intervention' ? 'Añadir intervención del espacio' : 'Añadir equipo/activo');
+    title.textContent=kind==='group' ? 'Registrar conjunto' : (kind==='intervention' ? 'Añadir intervención de la ubicación' : 'Añadir equipo/activo');
 });
 document.addEventListener('change', event => {
     if (event.target.matches('[data-space-with-plan]')) {
@@ -145,6 +156,7 @@ document.addEventListener('submit', async function (event) {
         } else {
             document.querySelector('#sgi-content').replaceWith(main);
             history.replaceState(null, '', response.url);
+            document.dispatchEvent(new Event('panel:users-updated'));
         }
         window.scrollTo(0,y);
     } catch (error) {
@@ -153,5 +165,53 @@ document.addEventListener('submit', async function (event) {
         form.prepend(alert);
     } finally {delete form.dataset.saving; buttons.forEach(button => button.disabled = false);}
 });
+(() => {
+    const proxy=document.querySelector('[data-sgi-scroll-proxy]');
+    const content=document.querySelector('.sgi-scroll:has(.sgi-schedule)');
+    const table=content?.querySelector('.sgi-schedule');
+    if (!proxy || !content || !table) return;
+    const spacer=proxy.firstElementChild;
+    let syncing=false, frame=0;
+    const sync=(source,target) => {
+        if (syncing) return;
+        syncing=true; target.scrollLeft=source.scrollLeft; syncing=false;
+    };
+    const update=() => {
+        cancelAnimationFrame(frame);
+        frame=requestAnimationFrame(() => {
+            const overflow=content.scrollWidth>content.clientWidth+1;
+            const rect=content.getBoundingClientRect();
+            const visible=overflow && rect.bottom>0 && rect.top<innerHeight;
+            proxy.hidden=!visible;
+            if (!visible) return;
+            spacer.style.width=content.scrollWidth+'px';
+            proxy.style.setProperty('--sgi-scroll-left',rect.left+'px');
+            proxy.style.setProperty('--sgi-scroll-width',rect.width+'px');
+            if (Math.abs(proxy.scrollLeft-content.scrollLeft)>1) proxy.scrollLeft=content.scrollLeft;
+        });
+    };
+    proxy.addEventListener('scroll',()=>sync(proxy,content),{passive:true});
+    content.addEventListener('scroll',()=>sync(content,proxy),{passive:true});
+    window.addEventListener('scroll',update,{passive:true});
+    window.addEventListener('resize',update,{passive:true});
+    new ResizeObserver(update).observe(content);
+    new ResizeObserver(update).observe(table);
+    update();
+})();
 </script>
+<script>
+const initializeScheduleCreate = () => {
+const modal=document.querySelector('[data-schedule-create-modal]'), trigger=document.querySelector('[data-schedule-create-open]');
+if(!modal || !trigger || modal.dataset.initialized) return; modal.dataset.initialized="1";
+const panel=modal.querySelector('[role="dialog"]'), form=modal.querySelector('form'), kind=form.querySelector('[data-create-kind]'), count=form.querySelector('[name="unit_count"]'), codes=form.querySelector('[data-unit-codes]');
+const close=()=>{modal.hidden=true;modal.setAttribute('aria-hidden','true');document.body.classList.remove('modal-open');trigger.focus();};
+trigger.addEventListener('click',()=>{modal.hidden=false;modal.setAttribute('aria-hidden','false');document.body.classList.add('modal-open');panel.focus();});
+modal.querySelectorAll('[data-schedule-create-close]').forEach(b=>b.addEventListener('click',close));
+modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const items=[...panel.querySelectorAll('button,input,select')].filter(x=>!x.disabled && x.type!=='hidden' && x.getClientRects().length);const first=items[0],last=items[items.length-1];if(e.shiftKey && (document.activeElement===first || document.activeElement===panel)){e.preventDefault();last.focus();}else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}}});
+const values=[];
+const update=()=>{codes.querySelectorAll('input').forEach((input,i)=>values[i]=input.value);const units=kind.value==='units';form.querySelector('[data-create-count-label]').hidden=!units;if(!units)count.value='1';const group=form.querySelector('[data-create-group]');group.hidden=kind.value!=='group';group.querySelector('input').disabled=group.hidden;codes.replaceChildren();if(units){for(let i=0;i<Math.min(100,Math.max(1,Number(count.value)||1));i++){const label=document.createElement('label');label.textContent='Código de activo '+(i+1)+' (opcional)';const input=document.createElement('input');input.name='unit_codes['+i+']';input.maxLength=100;input.value=values[i]||'';label.append(input);codes.append(label);}}};
+kind.addEventListener('change',update);count.addEventListener('input',update);update();
+}; initializeScheduleCreate(); document.addEventListener('panel:users-updated',initializeScheduleCreate);
+</script>
+
 </body></html>

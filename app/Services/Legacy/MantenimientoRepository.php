@@ -26,21 +26,24 @@ class MantenimientoRepository
     {
         $nombre = trim($nombre);
         if ($nombre === '') {
-            return ['ok' => false, 'mensaje' => 'Debes ingresar el nombre del tecnico o responsable.'];
+            return ['ok' => false, 'mensaje' => 'Ingresa el nombre completo.'];
         }
 
         try {
-            DB::table('tecnicos')->insert([
+            if (DB::table('tecnicos')->whereRaw('LOWER(TRIM(nombre)) = ?', [mb_strtolower($nombre)])->exists()) {
+                return ['ok' => false, 'mensaje' => 'Ya existe una persona con ese nombre.'];
+            }
+            $id = DB::table('tecnicos')->insertGetId([
                 'nombre' => $nombre,
                 'estado' => 1,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
         } catch (\Throwable $e) {
-            return ['ok' => false, 'mensaje' => 'No fue posible registrar el tecnico. Verifica si ya existe con ese nombre.'];
+            return ['ok' => false, 'mensaje' => 'No fue posible guardar la persona. Verifica si ya existe con ese nombre.'];
         }
 
-        return ['ok' => true, 'mensaje' => 'Tecnico registrado correctamente.'];
+        return ['ok' => true, 'mensaje' => 'Persona guardada correctamente.', 'persona' => ['id' => $id, 'nombre' => $nombre]];
     }
 
     public function listarTecnicosActivos(): array
@@ -142,8 +145,8 @@ class MantenimientoRepository
 
         return [
             'fase' => $fase,
-            'fase_nombre' => $fase === 1 ? 'Primer semestre' : 'Segundo semestre',
-            'periodo_label' => sprintf('Semestre %d de %d', $fase, $anio),
+            'fase_nombre' => $fase === 0 ? 'Todo el año' : ($fase === 1 ? 'Primer semestre' : 'Segundo semestre'),
+            'periodo_label' => $fase === 0 ? 'Todo el año '.$anio : sprintf('Semestre %d de %d', $fase, $anio),
             'anio' => $anio,
             'inicio' => $inicio,
             'fin' => $fin,
@@ -1739,7 +1742,7 @@ class MantenimientoRepository
                     ->update([
                         'estado' => MantenimientoEstados::REALIZADO,
                         'fecha_ejecucion' => $fechaEjecucion,
-                        'tecnico_responsable' => trim($tecnicoResponsable),
+                        'tecnico_responsable' => trim($tecnicoResponsable) !== '' ? trim($tecnicoResponsable) : null,
                         'observaciones' => $observacionHumana,
                         'evidencia_pdf' => trim($evidenciaPdf),
                         'updated_at' => now(),

@@ -26,6 +26,7 @@ final class ActivityGenerator
      */
     public function generate(string $plan, string $anchor, string $from, string $until, array $rule, ?string $end = null, int $limit = 10000, bool $afterAnchor = false): array
     {
+        if (($rule['start_is_first'] ?? false) === true) $afterAnchor = false;
         $origin = self::date($anchor);
         $first = self::date($from);
         $last = self::date($until);
@@ -49,6 +50,10 @@ final class ActivityGenerator
                 $add($date, $date, 'date');
             }
         } elseif ($mode === 'calendar') {
+            if (($rule['start_is_first'] ?? false) === true) {
+                $add($origin,$origin,'date');
+                $afterAnchor=true;
+            }
             $months = $rule['months'] ?? range(1, 12);
             $slots = $rule['slots'] ?? [[1, 31]];
             if (!$months || !$slots) throw new InvalidArgumentException('Calendar requires months and periods.');

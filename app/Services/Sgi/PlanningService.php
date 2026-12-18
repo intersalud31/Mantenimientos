@@ -116,11 +116,13 @@ final class PlanningService
             'active'=>['required','boolean'], 'reason'=>['required','string','max:1000'],
         ])->validate();
         $rule = $this->rule($v['rule']);
+        if (($v['rule']['start_is_first'] ?? false) === true) $rule['start_is_first'] = true;
         // Exercise all calendar months to reject overlapping/clamped periods before saving.
         (new ActivityGenerator())->generate('validation', $v['anchor'], $v['anchor'],
             ActivityGenerator::date($v['anchor'])->modify('+1 year')->format('Y-m-d'), $rule);
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule) {
             $old = empty($v['id']) ? null : $this->db->table('sgi_plans')->where('id',$v['id'])->first();
+            if ($old && (json_decode($old->rule,true)['start_is_first'] ?? false)) $rule['start_is_first']=true;
             $this->checkVersion($old, $v);
             if (!in_array($v['intervention'],PlanningOptions::INTERVENTIONS,true) && (!$old || $old->intervention!==$v['intervention'])) {
                 throw new DomainException('Seleccione Inspección, M Preventivo o M Correctivo.');

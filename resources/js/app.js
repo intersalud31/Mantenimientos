@@ -1193,6 +1193,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const fileInput = fileDropzone.querySelector('[data-maintenance-file-input]');
             const fileName = fileDropzone.querySelector('[data-maintenance-file-name]');
             const clearButton = fileDropzone.querySelector('[data-maintenance-file-clear]');
+            const fileFooter = fileDropzone.querySelector('[data-maintenance-file-footer]');
             const defaultLabel = fileName ? fileName.textContent || 'Sin archivo seleccionado' : 'Sin archivo seleccionado';
 
             if (!fileInput || !fileName) {
@@ -1201,6 +1202,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const updateState = () => {
                 const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+                if (fileFooter) fileFooter.hidden = !file;
 
                 if (file) {
                     fileDropzone.classList.add('maintenance-upload--has-file');

@@ -6,8 +6,9 @@
     $usuarioConfirmado = $usuarioResueltoNombre !== '' && $usuarioResueltoCodigo > 0;
     $estadoActual = is_array($reversionAnalisis ?? null) ? ($reversionAnalisis['estado_actual']['valor'] ?? null) : null;
     $estadoActualEtiqueta = is_array($reversionAnalisis ?? null) ? ($reversionAnalisis['estado_actual']['etiqueta'] ?? 'Sin estado') : 'Sin estado';
+    $estadoActualEtiqueta=['no_programado'=>'Pendiente por programar','programado'=>'Programado','ejecutado'=>'Realizado'][$estadoActual] ?? $estadoActualEtiqueta;
     $periodoActualEtiqueta = is_array($reversionAnalisis ?? null) ? ($reversionAnalisis['periodo']['etiqueta'] ?? '') : '';
-    $destinos = collect($reversionAnalisis['destinos'] ?? []);
+    $destinos = collect($reversionAnalisis['destinos'] ?? [])->filter(fn ($d)=>$d['seleccionable'] ?? false);
     $requiereProgramacion = in_array($estadoDestinoSeleccionado, ['programado', 'ejecutado'], true);
     $requiereEjecucion = $estadoDestinoSeleccionado === 'ejecutado';
     $tecnicosActivos = collect($tecnicos ?? []);
@@ -16,20 +17,19 @@
     $fechaEjecucionInicial = old('fecha_ejecucion', \Illuminate\Support\Carbon::today()->toDateString());
     $fechaEjecucionEtiqueta = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $fechaEjecucionInicial)->format('d/m/Y');
     $estadoActualClase = match ($estadoActual) {
-        'ejecutado' => 'estado-tabla ejecutado',
-        'programado' => 'estado-tabla programado',
-        default => 'estado-tabla pendiente',
+        'ejecutado' => 'estado-tabla estado-tabla-exito',
+        'programado' => 'estado-tabla estado-tabla-info',
+        default => 'estado-tabla estado-tabla-alerta',
     };
 @endphp
 
 <div id="configuracion-reversion-body" data-config-search-body>
     @if ($configSearchState === 'multiple' && $configSearchMatches->isNotEmpty())
         <div class="config-empty-callout">
-            <strong>Se encontraron varios usuarios.</strong>
-            <p class="muted">Selecciona uno para cargar su estado vigente y los destinos disponibles sin recargar la página.</p>
+            <strong>Selecciona un equipo.</strong>
         </div>
 
-        <div class="state-management-search-results" role="listbox" aria-label="Coincidencias de usuarios">
+        <div class="state-management-search-results" role="listbox" aria-label="Equipos encontrados">
             @foreach ($configSearchMatches as $coincidencia)
                 <button
                     class="state-management-search-option"
@@ -51,19 +51,18 @@
         </div>
     @elseif ($busquedaUsuario === '' && !$usuarioConfirmado)
         <div class="config-empty-callout">
-            <strong>Busca un usuario para comenzar la gestión de estados.</strong>
-            <p class="muted">Puedes usar el nombre o el código activo. El sistema resolverá el usuario antes de permitir cualquier transición.</p>
+            <strong>Busca un equipo para comenzar.</strong>
         </div>
     @elseif (!$usuarioConfirmado)
         <div class="config-empty-callout">
-            <strong>No se encontraron usuarios.</strong>
+            <strong>No se encontraron equipos.</strong>
             <p class="muted">Revisa el nombre o el código activo e inténtalo de nuevo.</p>
         </div>
     @else
         <section class="state-management-shell" aria-label="Gestión de estados">
-            <section class="state-management-summary" aria-label="Usuario confirmado">
+            <section class="state-management-summary" aria-label="Equipo seleccionado">
                 <div class="state-management-summary-main">
-                    <p class="state-management-summary-label">Usuario / Equipo</p>
+                    <p class="state-management-summary-label">Responsable actual</p>
                     <h3>{{ $usuarioResueltoNombre }}</h3>
                     <p class="state-management-summary-intro">Revisa el estado vigente del equipo antes de preparar cualquier transición.</p>
                 </div>
@@ -74,7 +73,7 @@
                         <span class="sr-only">Código activo {{ $usuarioResueltoCodigo }}</span>
                     </div>
                     <div class="state-management-summary-meta">
-                        <p class="state-management-summary-label">Semestre vigente</p>
+                        <p class="state-management-summary-label">Periodo vigente</p>
                         <p class="state-management-summary-value">{{ $periodoActualEtiqueta !== '' ? $periodoActualEtiqueta : 'Actual' }}</p>
                     </div>
                             <div class="state-management-summary-meta">
@@ -94,7 +93,8 @@
                 <input type="hidden" name="codigo_activo" value="{{ $usuarioResueltoCodigo }}">
 
                 <fieldset class="state-management-options" aria-label="Estados disponibles">
-                    <legend class="panel-fieldset-title">Selecciona el estado objetivo</legend>
+                    <legend class="panel-fieldset-title">Cambiar estado del mantenimiento</legend>
+                    @if($destinos->isEmpty())<p class="muted">Este equipo no tiene cambios de estado disponibles en el periodo vigente.</p>@endif
                     @foreach ($destinos as $destino)
                         @php
                             $valorDestino = (string) ($destino['estado_destino'] ?? '');
@@ -115,26 +115,31 @@
                                 class="state-management-radio"
                                 type="radio"
                                 name="estado_destino"
-                                value="{{ $valorDestino }}"
+                                value="{{ $valorDestino }}" required
                                 {{ $seleccionado ? 'checked' : '' }}
                                 {{ $esActual ? 'disabled' : '' }}
                             >
                             <span class="state-management-content">
-                                <span class="state-management-title">{{ $destino['estado_destino_etiqueta'] ?? 'Estado' }}</span>
-                                <span class="state-management-description">{{ $destino['descripcion'] ?? '' }}</span>
+                                <span class="state-management-title">{{ ['no_programado'=>'Pendiente por programar','programado'=>'Programado','ejecutado'=>'Realizado'][$valorDestino] ?? 'Estado' }}</span>
+                                <span class="state-management-description">{{ match($estadoActual.'->'.$valorDestino) {
+                                    'no_programado->programado'=>'Asigna una fecha al mantenimiento pendiente.',
+                                    'no_programado->ejecutado'=>'Programa y registra la ejecución; prepara el siguiente ciclo.',
+                                    'programado->no_programado'=>'Devuelve el mantenimiento a pendientes por programar.',
+                                    'programado->ejecutado'=>'Registra la ejecución y prepara el siguiente ciclo.',
+                                    'ejecutado->programado'=>'Revierte la ejecución y elimina solo el pendiente automático relacionado del siguiente ciclo.',
+                                    'ejecutado->no_programado'=>'Revierte la ejecución, devuelve el mantenimiento a pendientes y elimina solo el pendiente automático relacionado.',
+                                    default=>''
+                                } }}</span>
                                 @if (!empty($destino['motivo_bloqueo']) && !$seleccionado && $esActual)
                                     <span class="field-error">{{ $destino['motivo_bloqueo'] }}</span>
                                 @endif
-                            </span>
-                            <span class="state-management-option-badge {{ $esActual ? 'chip chip--neutral' : 'chip' }}">
-                                {{ $esActual ? 'Estado actual' : 'Disponible' }}
                             </span>
                         </label>
                     @endforeach
                 </fieldset>
 
                 <div class="state-management-fields">
-                    @if ($requiereProgramacion)
+                    @if ($estadoActual === 'no_programado')<div data-state-fields="programacion" @if(!$requiereProgramacion) hidden @endif>
                         <div class="field">
                             <label for="fecha_programada">Fecha programada</label>
                             <input id="fecha_programada" type="date" name="fecha_programada" value="{{ old('fecha_programada') }}" required>
@@ -142,80 +147,21 @@
                                 <span class="field-error">{{ $message }}</span>
                             @enderror
                         </div>
-                    @endif
+                    </div>@endif
 
-                    @if ($requiereEjecucion)
-                        <div class="field maintenance-date-field" data-maintenance-date-field>
-                            <label id="fecha_ejecucion_label" for="fecha_ejecucion">Fecha de ejecución</label>
-                            <input
-                                type="hidden"
-                                id="fecha_ejecucion"
-                                name="fecha_ejecucion"
-                                value="{{ $fechaEjecucionInicial }}"
-                                data-maintenance-date-input
-                                data-maintenance-date-max="{{ \Illuminate\Support\Carbon::today()->toDateString() }}"
-                                data-maintenance-date-allow-non-business="1"
-                                data-maintenance-date-holidays='@json($festivosCalendario ?? [])'
-                                required
-                            >
-                            <button
-                                type="button"
-                                class="maintenance-date-trigger"
-                                data-maintenance-date-trigger
-                                aria-haspopup="dialog"
-                                aria-expanded="false"
-                                aria-controls="maintenance-date-picker-config"
-                                aria-labelledby="fecha_ejecucion_label"
-                            >
-                                <span class="maintenance-date-trigger-text" data-maintenance-date-display>{{ $fechaEjecucionEtiqueta }}</span>
-                                <span class="maintenance-date-trigger-icon" aria-hidden="true">
-                                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                                        <path d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
-                                    </svg>
-                                </span>
-                            </button>
-
-                            <div class="maintenance-date-picker" id="maintenance-date-picker-config" data-maintenance-date-picker hidden>
-                                <div class="maintenance-date-picker-header">
-                                    <button type="button" class="maintenance-date-picker-nav" data-maintenance-date-prev aria-label="Mes anterior">&lsaquo;</button>
-                                    <div class="maintenance-date-picker-title-block">
-                                        <div class="maintenance-date-picker-title" data-maintenance-date-month></div>
-                                        <label class="maintenance-date-picker-year-label" for="maintenance-date-year-config">Año</label>
-                                        <select id="maintenance-date-year-config" class="maintenance-date-picker-year" data-maintenance-date-year></select>
-                                    </div>
-                                    <button type="button" class="maintenance-date-picker-nav" data-maintenance-date-next aria-label="Mes siguiente">&rsaquo;</button>
-                                </div>
-
-                                <div class="maintenance-date-picker-weekdays" aria-hidden="true">
-                                    <span>L</span>
-                                    <span>M</span>
-                                    <span>X</span>
-                                    <span>J</span>
-                                    <span>V</span>
-                                    <span>S</span>
-                                    <span>D</span>
-                                </div>
-
-                                <div class="maintenance-date-picker-grid" data-maintenance-date-grid></div>
-
-                                <div class="maintenance-date-picker-footer">
-                                    <button type="button" class="btn btn-ghost maintenance-date-picker-today" data-maintenance-date-today>Hoy</button>
-                                    <button type="button" class="btn btn-ghost maintenance-date-picker-close" data-maintenance-date-close>Listo</button>
-                                </div>
-                            </div>
-                            <p class="field-help">Puedes registrar la fecha real en la que se realizó el mantenimiento.</p>
-                            @error('fecha_ejecucion')
-                                <span class="field-error">{{ $message }}</span>
-                            @enderror
-                        </div>
-
+                    <div data-state-fields="ejecucion" @if(!$requiereEjecucion) hidden @endif>
                         <div class="field">
-                            <label for="tecnico_id">Técnico responsable</label>
+                            <label for="fecha_ejecucion">Fecha de ejecución</label>
+                            <input id="fecha_ejecucion" type="date" name="fecha_ejecucion" value="{{ $fechaEjecucionInicial }}" max="{{ \Illuminate\Support\Carbon::today()->toDateString() }}" required>
+                            @error('fecha_ejecucion')<span class="field-error">{{ $message }}</span>@enderror
+                        </div>
+                        <div class="field">
+                            <label for="tecnico_id">Realizado por</label>
                             <select id="tecnico_id" name="tecnico_id" required>
-                                <option value="">Selecciona un técnico</option>
+                                <option value="">Selecciona una persona</option>
                                 @foreach ($tecnicosActivos as $tecnico)
                                     <option value="{{ $tecnico['id'] ?? '' }}" {{ (string) old('tecnico_id') === (string) ($tecnico['id'] ?? '') ? 'selected' : '' }}>
-                                        {{ $tecnico['nombre'] ?? 'Técnico' }}
+                                        {{ $tecnico['nombre'] ?? 'Persona' }}
                                     </option>
                                 @endforeach
                             </select>
@@ -239,18 +185,17 @@
                                 <span class="field-error">{{ $message }}</span>
                             @enderror
                         </div>
-                    @endif
+                    </div>
 
                     <div class="field-actions state-management-actions">
-                        <button class="btn btn-primary" type="submit">Aplicar cambio de estado</button>
+                        <button class="btn btn-primary" type="submit" @disabled($destinos->isEmpty() || $estadoDestinoSeleccionado === '')>Cambiar estado</button>
                     </div>
-                </div>
-
-                <div class="config-revert-note">
-                    El sistema solo aplicará transiciones compatibles con el semestre vigente y con los registros reales en <code>mantenimientos</code>.
                 </div>
             </form>
 
         </section>
+    @endif
+    @if(!$usuarioConfirmado)
+        <section class="card panel-card" style="margin-top:16px"><h2 class="panel-section-title">Cambiar estado del mantenimiento</h2><div class="state-management-actions"><button class="btn btn-primary" type="button" disabled>Cambiar estado</button></div></section>
     @endif
 </div>

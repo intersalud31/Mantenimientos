@@ -1,5 +1,5 @@
 @extends('sgi.layout')
-@section('title', 'Resumen de mantenimiento e inspección')
+@section('title', 'Resumen de intervenciones')
 @section('main-class', 'reportes-stack')
 @push('styles')
 @include('panel.partials.reportes-styles')

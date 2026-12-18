@@ -12,9 +12,9 @@
 
     $sections = [
         ['route' => 'panel.usuarios', 'label' => 'Inventario'],
-        ['route' => 'panel.proximos', 'label' => 'Próximos'],
-        ['route' => 'panel.programados', 'label' => 'Programados'],
-        ['route' => 'panel.hechos', 'label' => 'Ejecutados'],
+        ['route' => 'panel.proximos', 'label' => 'Pendientes por programar'],
+        ['route' => 'panel.programados', 'label' => 'Mantenimientos programados'],
+        ['route' => 'panel.hechos', 'label' => 'Mantenimientos realizados'],
         ['route' => 'panel.reportes', 'label' => 'Reportes'],
         ['route' => 'panel.configuracion', 'label' => 'Configuración'],
     ];

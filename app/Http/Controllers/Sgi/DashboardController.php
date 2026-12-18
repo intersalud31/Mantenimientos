@@ -13,7 +13,7 @@ final class DashboardController extends Controller
     public function __invoke(Request $request, DashboardService $dashboard, \App\Services\Sgi\SemesterDashboardService $semesterDashboard, Guard $guard)
     {
         $input = $request->validate([
-            'anio'=>['nullable','integer','between:1900,2199'], 'semestre'=>['nullable','integer','in:1,2'],
+            'anio'=>['nullable','integer','between:1900,2199'], 'semestre'=>['nullable','integer','in:0,1,2'],
             'detalle'=>['nullable','in:activos,no_exigibles,todos,ejecutados,programados,pendientes'],
             'detalle_page'=>['nullable','integer','min:1','max:100000'],
             'estado'=>['nullable','in:todos,sin_programar,programados,ejecutados'],

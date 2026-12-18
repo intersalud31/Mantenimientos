@@ -179,7 +179,7 @@
                             @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
                         <label class="field-wide">
-                            <span>Regla de mantenimiento</span>
+                            <span>Programación del mantenimiento</span>
                             <select id="tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                 @foreach ($origenEquipoOptions as $origenEquipoOption)
                                     <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', 'normal') === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>
@@ -190,7 +190,7 @@
                         <label class="field-wide">
                             <span>Fecha de adquisición</span>
                             <input type="date" name="fecha_adquisicion" value="{{ old('fecha_adquisicion') }}" aria-describedby="adquisicion-ayuda" max="{{ now('America/Bogota')->format('Y-m-d') }}">
-                            <span id="adquisicion-ayuda" class="muted">Obligatoria para registrar una adquisición posterior. En inventario base puede quedar sin registrar.</span>
+                            <span id="adquisicion-ayuda" class="muted">Obligatoria para calcular el primer mantenimiento desde la compra.</span>
                             @error('fecha_adquisicion')<span class="field-error">{{ $message }}</span>@enderror
                         </label>
                         <div class="field-wide user-maintenance-base-field maintenance-date-field" data-user-last-maintenance-field data-maintenance-date-field aria-hidden="false">
@@ -312,7 +312,7 @@
                                 @error('area_id')<span class="field-error">{{ $message }}</span>@enderror
                             </label>
                             <label class="field-wide">
-                                <span>Regla de mantenimiento</span>
+                                <span>Programación del mantenimiento</span>
                                 <select id="editar_tipo_equipo" name="tipo_equipo" data-user-equipo-type-select @error('tipo_equipo') aria-invalid="true" @enderror>
                                     @foreach ($origenEquipoOptions as $origenEquipoOption)
                                         <option value="{{ $origenEquipoOption['value'] }}" @selected(old('tipo_equipo', $usuarioEdicion['tipo_equipo']) === $origenEquipoOption['value'])>{{ $origenEquipoOption['label'] }}</option>

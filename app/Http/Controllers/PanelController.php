@@ -479,7 +479,6 @@ class PanelController extends Controller
             'porPagina' => $porPagina,
             'total' => $total,
             'totalPaginas' => $totalPaginas,
-            'tecnicos' => $repo->listarTecnicosActivos(),
             'festivosCalendario' => $periodicidadService->festivosEntre($anio - 10, $anio + 10),
         ]);
     }
@@ -516,7 +515,6 @@ class PanelController extends Controller
             'porPagina' => $porPagina,
             'total' => $total,
             'totalPaginas' => $totalPaginas,
-            'tecnicos' => $repo->listarTecnicosActivos(),
             'festivosCalendario' => $periodicidadService->festivosEntre($anio - 10, $anio + 10),
         ]);
     }
@@ -800,7 +798,7 @@ class PanelController extends Controller
         $data = $request->validate([
             'mantenimiento_id' => ['required', 'integer', 'min:1'],
             'fecha_ejecucion' => ['required', 'date_format:Y-m-d'],
-            'tecnico_id' => ['required', 'integer', 'min:1'],
+            'tecnico_id' => ['nullable', 'integer', 'min:1'],
             'observaciones' => ['nullable', 'string'],
             'constancia_pdf' => ['required', 'file', 'mimetypes:application/pdf', 'max:5120'],
         ]);
@@ -811,9 +809,12 @@ class PanelController extends Controller
             return $this->redirectConContexto($request, 'panel.programados', $contexto)->with('panel_error', 'La fecha de ejecucion no puede ser posterior a hoy.');
         }
 
-        $tecnico = $repo->obtenerNombreTecnicoPorId((int) $data['tecnico_id']);
-        if ($tecnico === null) {
-            return $this->redirectConContexto($request, 'panel.programados', $contexto)->with('panel_error', 'Debes seleccionar un técnico o responsable válido.');
+        $tecnico = null;
+        if (!empty($data['tecnico_id'])) {
+            $tecnico = $repo->obtenerNombreTecnicoPorId((int) $data['tecnico_id']);
+            if ($tecnico === null) {
+                return $this->redirectConContexto($request, 'panel.programados', $contexto)->with('panel_error', 'La persona seleccionada no es valida.');
+            }
         }
 
         $mantenimiento = $repo->obtenerMantenimientoPorId((int) $data['mantenimiento_id']);
@@ -846,7 +847,7 @@ class PanelController extends Controller
             $resultado = $repo->marcarProgramadoComoHechoDesdeProgramados(
                 (int) $data['mantenimiento_id'],
                 $data['fecha_ejecucion'],
-                $tecnico,
+                $tecnico ?? '',
                 (string) ($data['observaciones'] ?? ''),
                 $rutaRelativa,
                 (int) (auth()->user()?->id ?? 0) ?: null,
@@ -869,13 +870,17 @@ class PanelController extends Controller
         return $this->redirectConContexto($request, 'panel.programados', $contexto)->with('panel_message', $resultado['mensaje'] ?? 'Mantenimiento marcado como hecho.');
     }
 
-    public function crearTecnico(Request $request, MantenimientoRepository $repo): RedirectResponse
+    public function crearTecnico(Request $request, MantenimientoRepository $repo): RedirectResponse|\Illuminate\Http\JsonResponse
     {
         $data = $request->validate([
             'nombre_tecnico' => ['required', 'string', 'max:150'],
         ]);
 
         $resultado = $repo->registrarTecnico($data['nombre_tecnico']);
+
+        if ($request->expectsJson()) {
+            return response()->json($resultado, $resultado['ok'] ? 201 : 422);
+        }
 
         return $this->redirectConContexto($request, 'panel.configuracion', [
             'busqueda_usuario' => (string) ($request->input('busqueda_usuario', '')),
@@ -891,7 +896,7 @@ class PanelController extends Controller
         Request $request,
         UsuarioRepository $usuarioRepo,
         ReversionEstadoMantenimientoService $reversionService
-    ): RedirectResponse
+    ): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'busqueda_usuario' => ['required', 'string', 'max:150'],
@@ -932,6 +937,15 @@ class PanelController extends Controller
                 'observaciones' => (string) ($data['observaciones'] ?? ''),
             ]
         );
+
+        if ($request->expectsJson()) {
+            return response()->json($resultado, ($resultado['ok'] ?? false) ? 200 : 422);
+        }
+
+        $request->validate(['preview_hash'=>['required','string'],'confirmar_cambio'=>['accepted']]);
+        if (($resultado['ok'] ?? false) && !hash_equals((string)$resultado['preview']['hash'],(string)$request->input('preview_hash'))) {
+            return back()->with('panel_error','El equipo cambió después de la confirmación. Revisa su estado e inténtalo nuevamente.');
+        }
 
         if (!($resultado['ok'] ?? false)) {
             return $this->redirectConContexto($request, 'panel.configuracion.estados', [

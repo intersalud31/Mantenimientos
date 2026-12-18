@@ -331,18 +331,30 @@
                 min-width: 0;
             }
         }
+        body.dashboard-modern .state-page .state-management-live-search { background:#fff; padding:20px; border:1px solid #dfe7f2; border-radius:14px 14px 0 0; margin:0; }
+        body.dashboard-modern .state-page .state-management-summary { border-radius:0 0 14px 14px; border-top:0; padding:16px 20px; background:#fff; }
+        body.dashboard-modern .state-page .state-management-shell { gap:16px; }
+        body.dashboard-modern .state-page .config-revert-form { background:#fff; border:1px solid #dfe7f2; border-radius:14px; padding:20px; }
+        body.dashboard-modern .state-page .state-management-option { grid-template-columns:20px minmax(0,1fr); min-height:60px; padding:12px; border-radius:10px; box-shadow:none; }
+        body.dashboard-modern .state-page .state-management-summary-intro { display:none; }
+        body.dashboard-modern .state-page .state-management-actions { display:flex; justify-content:flex-end; margin-top:16px; }
+        body.dashboard-modern .state-page [data-state-fields] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; grid-column:1 / -1; }
+        body.dashboard-modern .state-page [data-state-fields][hidden] { display:none; }
+        body.dashboard-modern .state-page .state-management-actions { grid-column:1 / -1; }
+        @media(max-width:640px) { body.dashboard-modern .state-page [data-state-fields],body.dashboard-modern .state-page .state-management-fields { grid-template-columns:1fr; } }
+        body.dashboard-modern .state-page .state-management-summary-meta-list,body.dashboard-modern .state-page .state-management-summary-meta { border:0; }
+        body.dashboard-modern .state-page .config-empty-callout { background:#fff; padding:16px 20px; margin:0; border:1px solid #dfe7f2; border-top:0; border-radius:0 0 14px 14px; }
     </style>
 </head>
 <body class="dashboard-modern">
     @php
         $currentRoute = request()->route()?->getName() ?? 'panel.configuracion';
         $esRutaEstados = $currentRoute === 'panel.configuracion.estados';
-        $mostrarTecnicos = !$esRutaEstados;
-        $mostrarEstados = $esRutaEstados;
-        $tituloConfiguracion = $esRutaEstados ? 'Gestionar estado del mantenimiento' : 'Configuración';
+        $mostrarEstados = true;
+        $tituloConfiguracion = 'Gestión de estados';
         $subtituloConfiguracion = $esRutaEstados
             ? 'Busca un usuario o equipo, revisa su estado vigente y aplica solo transiciones seguras del semestre actual.'
-            : 'Acciones administrativas, técnicos activos y gestión controlada de estados de mantenimiento.';
+            : 'Gestión del estado de los mantenimientos.';
     @endphp
     @include('panel.partials.topbar-saas', [
         'activeRoute' => $currentRoute,
@@ -369,94 +381,27 @@
         $currentConfigRoute = $currentRoute ?? 'panel.configuracion';
     @endphp
 
-    <main class="wrap">
+    <main class="wrap state-page">
         <section class="module-header" aria-label="Configuración">
             <div class="module-header-copy">
-                <h1 class="module-header-title">Configuración</h1>
-                <p class="module-header-subtitle">Administración de técnicos y gestión segura del estado actual de cada mantenimiento.</p>
+                <h1 class="module-header-title">Gestión de estados</h1>
             </div>
         </section>
 
         @if (session('panel_message'))
-            <section class="card panel-card">
+            <section>
                 <div class="notice">{{ session('panel_message') }}</div>
             </section>
         @endif
 
         @if (session('panel_error'))
-            <section class="card panel-card">
+            <section>
                 <div class="notice error">{{ session('panel_error') }}</div>
             </section>
         @endif
 
-        @if ($mostrarTecnicos)
-            <section class="card users-module-shell users-module-shell--head config-section">
-                <div class="users-toolbar users-toolbar--integrated">
-                    <div>
-                        <h2 class="panel-section-title">Registrar técnico</h2>
-                        <p class="muted panel-section-subtitle">Agrega los responsables disponibles para la ejecución de mantenimientos.</p>
-                    </div>
-                </div>
-
-                <form method="POST" action="{{ route('panel.tecnicos.crear') }}" class="config-inline-form">
-                    @csrf
-                    <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
-
-                    <div class="config-inline-form-row">
-                        <div class="field">
-                            <label for="nombre_tecnico">Nombre del técnico</label>
-                            <input id="nombre_tecnico" type="text" name="nombre_tecnico" maxlength="150" required placeholder="Ej: Juan Manuel" value="{{ old('nombre_tecnico') }}">
-                            @error('nombre_tecnico')
-                                <span class="field-error">{{ $message }}</span>
-                            @enderror
-                        </div>
-
-                        <div class="field-actions config-inline-form-actions">
-                            <button class="btn btn-primary" type="submit">Guardar técnico</button>
-                        </div>
-                    </div>
-                </form>
-            </section>
-
-            <section class="card users-module-shell users-module-shell--table config-section">
-                <div class="panel-card-header panel-topline-spaced">
-                    <div class="panel-title-block">
-                        <h2 class="panel-section-title">Técnicos activos</h2>
-                        <p class="muted panel-section-subtitle">Responsables disponibles para asignar mantenimientos.</p>
-                    </div>
-                    <div class="panel-meta-row">
-                        <span class="chip chip--neutral">{{ $totalTecnicosActivos }} registro(s)</span>
-                    </div>
-                </div>
-
-                @if ($totalTecnicosActivos > 0)
-                    <ul class="config-tech-list" aria-label="Técnicos activos registrados actualmente">
-                        @foreach ($tecnicosActivos as $tecnico)
-                            <li class="config-tech-item">
-                                <span class="config-tech-dot" aria-hidden="true"></span>
-                                <span class="config-tech-name">{{ $tecnico['nombre'] }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                @else
-                    <div class="config-empty-state">
-                        <strong>Aún no hay técnicos activos.</strong>
-                        <p class="muted">Registra el primer técnico para que el módulo de Gestión de estados tenga responsables disponibles.</p>
-                    </div>
-                @endif
-            </section>
-        @endif
-
         @if ($mostrarEstados)
-            <section class="card users-module-shell users-module-shell--head config-section" id="configuracion-reversion">
-                <div class="users-toolbar users-toolbar--integrated">
-                    <div>
-                        <h2 class="panel-section-title">Gestionar estado del mantenimiento</h2>
-                        <p class="muted panel-section-subtitle">Busca un usuario o equipo, revisa su estado vigente y aplica solo transiciones seguras del semestre actual.</p>
-                    </div>
-                </div>
-
-
+            <section class="config-section" id="configuracion-reversion">
                 <form
                     method="GET"
                     action="{{ route($currentConfigRoute) }}"
@@ -469,14 +414,14 @@
                     <input type="hidden" name="codigo_activo" value="{{ $codigoActivo ?? 0 }}" data-config-search-selected-code>
 
                     <label class="panel-filter-field panel-filter-field--search panel-live-search-field" for="busqueda_usuario">
-                        <span>Buscar usuario</span>
+                        <span>Buscar equipo</span>
                         <div class="panel-live-search-input-wrap">
                             <input
                                 id="busqueda_usuario"
                                 type="text"
                                 name="busqueda_usuario"
                                 value="{{ $busquedaUsuario }}"
-                                placeholder="Ej: Natalia o 845"
+                                placeholder="Responsable o código de activo"
                                 autocomplete="off"
                                 data-config-search-input
                                 role="combobox"
@@ -527,6 +472,35 @@
                 return;
             }
 
+            const syncStateForm = () => {
+                const change=body.querySelector('.config-revert-form'); if(!change) return;
+                const selected=change.querySelector('[name="estado_destino"]:checked');
+                change.querySelectorAll('[data-state-fields]').forEach(section=>{
+                    const visible=!!selected && (section.dataset.stateFields==='ejecucion' ? selected.value==='ejecutado' : ['programado','ejecutado'].includes(selected.value));
+                    section.hidden=!visible;section.querySelectorAll('input,select,textarea,button').forEach(field=>field.disabled=!visible);
+                });
+                change.querySelector('[type="submit"]').disabled=!selected;
+            };
+            document.addEventListener('change',event=>{if(event.target.matches('.config-revert-form [name="estado_destino"]')) syncStateForm();});
+            syncStateForm();
+            document.addEventListener('submit',async event=>{
+                const change=event.target;if(!change.matches('.config-revert-form') || change.dataset.confirmed==='1')return;
+                event.preventDefault();if(!change.reportValidity())return;
+                const button=change.querySelector('[type="submit"]');button.disabled=true;
+                try {
+                    const response=await fetch(change.action,{method:'POST',body:new FormData(change),credentials:'same-origin',headers:{Accept:'application/json','X-Requested-With':'XMLHttpRequest'}});
+                    const data=await response.json();
+                    if(!response.ok || !data.ok) throw new Error(data.mensaje || Object.values(data.errors || {}).flat().join(' ') || 'No fue posible revisar el cambio.');
+                    if(!change.isConnected) return;
+                    const preview=data.preview;
+                    const labels={no_programado:'Pendiente por programar',programado:'Programado',ejecutado:'Realizado'};
+                    const message='Equipo: '+change.querySelector('[name="codigo_activo"]').value+'\nResponsable: '+(preview.usuario.nombre || '')+'\nEstado actual: '+labels[preview.estado_actual.valor]+'\nNuevo estado: '+labels[preview.estado_destino.valor]+'\n\n'+preview.consecuencia_funcional+(preview.advertencias?.length ? '\n\n'+preview.advertencias.map(x=>typeof x==='string'?x:JSON.stringify(x)).join('\n') : '');
+                    if(!window.confirm(message)) return;
+                    for(const [name,value] of Object.entries({preview_hash:preview.hash,confirmar_cambio:'1'})){let input=change.querySelector('[name="'+name+'"]');if(!input){input=document.createElement('input');input.type='hidden';input.name=name;change.append(input);}input.value=value;}
+                    change.dataset.confirmed='1';button.disabled=false;change.requestSubmit();
+                } catch(error) { let notice=change.querySelector('[data-state-error]');if(!notice){notice=document.createElement('p');notice.className='notice error';notice.setAttribute('role','alert');notice.dataset.stateError='1';change.prepend(notice);}notice.textContent=error.message; }
+                finally {if(change.dataset.confirmed!=='1')button.disabled=false;}
+            });
             const setLoading = (isLoading) => {
                 if (loading) {
                     loading.hidden = !isLoading;
@@ -547,6 +521,7 @@
 
                 body.outerHTML = nextBody.outerHTML;
                 body = document.querySelector('[data-config-search-body]');
+                syncStateForm();
                 input.setAttribute('aria-expanded', 'false');
             };
 
@@ -573,6 +548,7 @@
 
                 body.outerHTML = nextBody.outerHTML;
                 body = document.querySelector('[data-config-search-body]');
+                syncStateForm();
                 input.setAttribute('aria-expanded', body.querySelector('[data-config-search-option]') ? 'true' : 'false');
                 return true;
             };
@@ -671,6 +647,7 @@
             };
 
             input.addEventListener('input', () => {
+                const action=body.querySelector('.config-revert-form [type="submit"]');if(action)action.disabled=true;
                 if (selectedCodeInput) {
                     selectedCodeInput.value = '';
                 }

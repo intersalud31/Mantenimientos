@@ -50,29 +50,30 @@
         ],
         [
             'type' => 'group',
-            'label' => 'Operaci&oacute;n',
+            'label' => 'Gesti&oacute;n de mantenimientos',
             'icon' => 'OP',
             'items' => [
-                ['label' => 'Pr&oacute;ximos', 'route' => 'panel.proximos', 'icon' => 'PX'],
-                ['label' => 'Programados', 'route' => 'panel.programados', 'icon' => 'PG'],
-                ['label' => 'Ejecutados', 'route' => 'panel.hechos', 'icon' => 'HE'],
+                ['label' => 'Pendientes por programar', 'route' => 'panel.proximos', 'icon' => 'PX'],
+                ['label' => 'Mantenimientos programados', 'route' => 'panel.programados', 'icon' => 'PG'],
+                ['label' => 'Mantenimientos realizados', 'route' => 'panel.hechos', 'icon' => 'HE'],
             ],
         ],
     ];
 
     $configSidebarEntries = [
-        ['type' => 'link', 'label' => 'Técnicos activos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TA', 'permission' => 'access-panel'],
-        ['type' => 'link', 'label' => 'Cuentas de acceso', 'route' => 'panel.configuracion.cuentas', 'icon' => 'US', 'permission' => 'manage-access-accounts'],
-        ['type' => 'link', 'label' => 'Gestionar estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE', 'permission' => 'access-panel'],
+        ['type' => 'link', 'label' => 'Usuarios', 'route' => 'panel.configuracion.cuentas', 'icon' => 'US', 'permission' => 'manage-access-accounts'],
+        ['type' => 'link', 'label' => 'Gestión de estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE', 'permission' => 'access-panel'],
     ];
 
     $sgiSidebarEntries = [
-        ['type' => 'link', 'label' => 'Resumen de mantenimiento e inspección', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
+        ['type' => 'link', 'label' => 'Resumen de intervenciones', 'route' => 'sgi.dashboard', 'icon' => 'DB'],
         ['type' => 'link', 'label' => 'Cronograma', 'route' => 'sgi.index', 'icon' => 'CR'],
-        ['type' => 'link', 'label' => 'Espacios', 'route' => 'sgi.spaces.index', 'icon' => 'laptop'],
-        ['type' => 'link', 'label' => 'Próximos', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
-        ['type' => 'link', 'label' => 'Programados', 'route' => 'sgi.programmed', 'icon' => 'PG'],
-        ['type' => 'link', 'label' => 'Ejecutados', 'route' => 'sgi.executed', 'icon' => 'HE'],
+        ['type' => 'link', 'label' => 'Inventario por ubicación', 'route' => 'sgi.spaces.index', 'icon' => 'laptop'],
+        ['type' => 'group', 'label' => 'Gestión de actividades', 'icon' => 'OP', 'items' => [
+            ['label' => 'Por programar', 'route' => 'sgi.upcoming', 'icon' => 'PX'],
+            ['label' => 'Programadas', 'route' => 'sgi.programmed', 'icon' => 'PG'],
+            ['label' => 'Ejecutadas', 'route' => 'sgi.executed', 'icon' => 'HE'],
+        ]],
     ];
     $sidebarEntries = $module === 'sgi' ? $sgiSidebarEntries : ($module === 'config' ? $configSidebarEntries : $tiSidebarEntries);
     $activeMenuLabel = '';
