@@ -135,7 +135,7 @@
                             $fechaProgramada = $formatearFecha((string) ($item['proxima_fecha_programada'] ?? ''));
                             $fechaEjecucion = $formatearFecha((string) ($item['fecha_ejecucion'] ?? ''));
                             $accionesFila = [
-                                ['type'=>'link', 'label'=>'Editar mantenimiento', 'href'=>route('panel.hechos.editar', $item['mantenimiento_id'])],
+                                ['type'=>'link', 'label'=>'Editar mantenimiento', 'href'=>route('panel.hechos.editar', array_merge(['id'=>$item['mantenimiento_id']], request()->only(['q_realizados','realizados_por_pagina','anio','semestre','realizados_pagina'])))],
                                 [
                                     'type' => 'button',
                                     'label' => 'Ver detalle',
@@ -409,5 +409,35 @@
         });
     });
     </script>
+<dialog id="editar-mantenimiento-dialogo" style="width:min(850px,95vw);height:min(90vh,850px);padding:0;border:1px solid #d9e3f2;border-radius:16px">
+    <iframe title="Editar mantenimiento" style="width:100%;height:100%;border:0"></iframe>
+</dialog>
+<script>
+document.addEventListener('click', function (event) {
+    const link = event.target.closest('a[href*="/panel/hechos/"][href*="/editar"]');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const dialog = document.getElementById('editar-mantenimiento-dialogo');
+    if (!dialog.showModal) return;
+    event.preventDefault();
+    dialog.querySelector('iframe').src = link.href;
+    dialog.showModal();
+});
+window.addEventListener('message', async function (event) {
+    if (event.origin !== location.origin || event.data !== 'mantenimiento-actualizado') return;
+    const dialog = document.getElementById('editar-mantenimiento-dialogo');
+    if (event.source !== dialog.querySelector('iframe').contentWindow) return;
+    dialog.close();
+    try {
+        const response = await fetch(location.href, {credentials:'same-origin'});
+        if (!response.ok) throw new Error();
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const updated = page.querySelector('#tabla-realizados');
+        if (!updated) throw new Error();
+        document.querySelector('#tabla-realizados').innerHTML = updated.innerHTML;
+    } catch (_) {
+        alert('El cambio se guardo. Actualiza la pagina para ver los datos nuevos.');
+    }
+});
+</script>
 </body>
 </html>

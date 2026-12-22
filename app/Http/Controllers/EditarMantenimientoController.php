@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\Storage;
 
 final class EditarMantenimientoController extends Controller
 {
-    public function edit(int $id)
+    public function edit(Request $request, int $id)
     {
         $registro = DB::table('mantenimientos')->where('id', $id)->first();
         abort_unless($registro && MantenimientoEstados::normalizar($registro->estado) === MantenimientoEstados::REALIZADO, 404);
-        return view('panel.editar-mantenimiento', compact('registro'));
+        $contexto = $request->only(['q_realizados','realizados_por_pagina','anio','semestre','realizados_pagina']);
+        return view('panel.editar-mantenimiento', compact('registro', 'contexto'));
     }
 
     public function update(Request $request, int $id, MantenimientoEventoRepository $eventos)
@@ -48,6 +49,8 @@ final class EditarMantenimientoController extends Controller
             if ($path) Storage::disk('public')->delete($path);
             throw $error;
         }
-        return redirect()->route('panel.hechos')->with('success', 'Mantenimiento actualizado.');
+        if ($request->expectsJson()) return response()->json(['ok' => true]);
+        $contexto = $request->only(['q_realizados','realizados_por_pagina','anio','semestre','realizados_pagina']);
+        return redirect()->to(route('panel.hechos', $contexto).'#tabla-realizados')->with('success', 'Mantenimiento actualizado.');
     }
 }

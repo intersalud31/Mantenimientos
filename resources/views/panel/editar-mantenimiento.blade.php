@@ -12,6 +12,9 @@
     @if ($errors->any()) <div role="alert">{{ $errors->first() }}</div> @endif
     <form method="POST" enctype="multipart/form-data" action="{{ route('panel.hechos.actualizar', $registro->id) }}">
         @csrf
+        @foreach ($contexto as $campo => $valor)
+            @if (is_scalar($valor)) <input type="hidden" name="{{ $campo }}" value="{{ $valor }}"> @endif
+        @endforeach
         <input type="hidden" name="version" value="{{ hash('sha256', json_encode((array) $registro)) }}">
         <p><label>Fecha programada <input type="date" name="fecha_programada" value="{{ old('fecha_programada', substr($registro->fecha_programada ?? '',0,10)) }}"></label></p>
         <p><label>Fecha de ejecucion <input type="date" required name="fecha_ejecucion" value="{{ old('fecha_ejecucion', substr($registro->fecha_ejecucion ?? '',0,10)) }}"></label></p>
@@ -20,8 +23,29 @@
         <p><label>Acta PDF (opcional) <input type="file" name="acta" accept="application/pdf"></label></p>
         <p>Si no adjuntas un archivo, se conserva el actual. Las programaciones posteriores no se modifican.</p>
         <button type="submit">Guardar cambios</button>
-        <a href="{{ route('panel.hechos') }}">Cancelar</a>
+        <a href="{{ route('panel.hechos', $contexto) }}#tabla-realizados">Cancelar</a>
     </form>
 </main>
+<script>
+if (window.parent !== window) {
+    const form = document.querySelector('form');
+    const cancel = form.querySelector('a');
+    cancel.addEventListener('click', function (event) { event.preventDefault(); window.parent.document.getElementById('editar-mantenimiento-dialogo').close(); });
+    form.addEventListener('submit', async function (event) {
+        event.preventDefault();
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const response = await fetch(form.action, {method:'POST', body:new FormData(form), headers:{'Accept':'application/json'}, credentials:'same-origin'});
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.message || 'No se pudo guardar. Revisa los datos e intenta de nuevo.');
+            }
+            window.parent.postMessage('mantenimiento-actualizado', location.origin);
+        } catch (error) { alert(error.message); }
+        finally { button.disabled = false; }
+    });
+}
+</script>
 </body>
 </html>
