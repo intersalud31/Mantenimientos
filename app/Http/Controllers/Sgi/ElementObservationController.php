@@ -20,6 +20,6 @@ final class ElementObservationController extends Controller
     public function store(Request $request, int $id)
     {
         $this->notes->add($this->guard, $id, $request->all());
-        return redirect()->route('sgi.elements.observations', $id)->with('success', 'Observación guardada en el historial del activo.');
+        return redirect()->route($request->input('from_detail')==='1' ? 'sgi.spaces.element' : 'sgi.elements.observations', $id)->with('success', 'Observación guardada en el historial del activo.');
     }
 }

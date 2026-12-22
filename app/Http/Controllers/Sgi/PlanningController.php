@@ -112,15 +112,9 @@ final class PlanningController extends Controller
                 $input['rule']['start_is_first']=true;
                 $input['with_plan']=1;
                 $input['source_space']=$request->input('space_id',0) ?: 0;
+                if ($request->input('entry_kind')==='intervention') { $input['intervention']='Mantenimiento de la ubicación'; $input['unit_count']=1; }
                 $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);
                 return redirect()->route('sgi.index')->with('success',count($ids).' equipo(s)/activo(s) registrado(s) correctamente.');
-            }
-            if ($request->input('scope')==='space') {
-                $location=$request->input('entry_kind')==='intervention';
-                $input=($location || $request->boolean('with_plan')) ? $this->planInput($request) : $request->all();
-                if ($location) { $input['with_plan']=1; $input['unit_count']=1; $input['intervention']='Mantenimiento de la ubicación'; }
-                $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);
-                return redirect()->route('sgi.spaces.show',(int)$request->input('source_space'))->with('success',count($ids)===1 ? 'Registro guardado correctamente.' : count($ids).' unidades registradas con identidad independiente.');
             }
             if ($request->input('scope')==='element') {
                 $this->planning->saveElement($this->guard,$this->existingInventoryInput($request->all()));

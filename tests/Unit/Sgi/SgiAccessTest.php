@@ -18,7 +18,14 @@ final class SgiAccessTest extends TestCase
     public function test_live_permission_union_and_denial_defaults(): void
     {
         $db=$this->createMock(Connection::class);$q=$this->createStub(Builder::class);
-        $db->method('table')->with('sgi_user_roles as m')->willReturn($q);
+        $identity=$this->createStub(Builder::class);
+        $identity->method('where')->willReturnSelf();
+        $identity->method('first')->willReturn((object)['estado'=>1,'rol'=>'administrador_sgi']);
+        $db->method('table')->willReturnCallback(static fn ($table) => match ($table) {
+            'usuarios_sistema' => $identity,
+            'sgi_user_roles as m' => $q,
+            default => throw new \LogicException('Unexpected permission query.'),
+        });
         $q->method('join')->willReturnSelf();$q->method('where')->willReturnSelf();$q->method('lockForUpdate')->willReturnSelf();
         $q->method('pluck')->willReturnOnConsecutiveCalls(new Collection([]),new Collection(['sgi.access','sgi.read']),new Collection(['sgi.execute']),new Collection(['sgi.access','sgi.execute']),new Collection([]));
         $a=new SgiAccess($db);$u=new User();$u->id=12;$u->rol='superadmin';

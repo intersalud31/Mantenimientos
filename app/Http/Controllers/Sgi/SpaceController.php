@@ -38,7 +38,9 @@ final class SpaceController extends Controller
 
     public function element(int $id)
     {
-        return view('sgi.spaces.element',$this->spaces->element($this->guard,$id));
+        $data=$this->spaces->element($this->guard,$id);
+        $history=app(\App\Services\Sgi\ElementObservationService::class)->history($this->guard,$id);
+        return view('sgi.spaces.element',$data+['entries'=>$history['entries'],'categories'=>$history['categories'],'notesReady'=>$history['ready']]);
     }
 
     public function move(Request $request, int $id)

@@ -43,6 +43,7 @@ final class PlanningService
 
     public function saveElement(Guard $guard, array $input): int
     {
+        if (is_string($input['name'] ?? null)) $input['name']=preg_replace('/\s+/u',' ',trim($input['name']));
         if (empty($input['reason'])) $input['reason']=empty($input['id']) ? 'Creación de equipo/activo' : 'Edición de equipo/activo';
         $v = Validator::make($input, [
             'id'=>['nullable','integer','min:1'], 'version'=>['required','integer','min:0'],

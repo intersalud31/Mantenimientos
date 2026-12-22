@@ -16,6 +16,11 @@
         body.sgi .sgi-grid > .card {margin:0 !important}
         body.sgi label {display:grid;gap:6px;font-weight:600;font-size:.9rem}
         body.sgi .sgi-grid > label {align-content:start}
+        body.sgi .sgi-name-field {position:relative}
+        body.sgi .sgi-name-change {border:0;background:transparent;color:#1d4ed8;padding:5px 0;cursor:pointer;font:inherit;font-size:.85rem}
+        body.sgi .sgi-name-options {position:absolute;top:100%;left:0;right:0;z-index:20;max-height:200px;overflow:auto;background:#fff;border:1px solid #d6e2f1;border-radius:12px;box-shadow:0 12px 28px #0f172a20;padding:5px}
+        body.sgi .sgi-name-options button {display:block;width:100%;text-align:left;border:0;border-radius:8px;background:transparent;padding:9px 11px;color:#14243c;cursor:pointer}
+        body.sgi .sgi-name-options button:hover,body.sgi .sgi-name-options button:focus {background:#edf4ff}
         body.sgi input:not([type=checkbox]),body.sgi select,body.sgi textarea {width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a}
         body.sgi .sgi-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
         body.sgi .sgi-scroll {overflow-x:auto;max-width:100%}
@@ -55,6 +60,7 @@
 @include('panel.partials.topbar-saas', ['module'=>'sgi','brand'=>'Mantenimientos SGI',
     'subbrand'=>'Mantenimiento e inspección','pageTitle'=>request()->routeIs('sgi.dashboard') ? 'Resumen de intervenciones' : (request()->routeIs('sgi.upcoming') ? 'Por programar' : (request()->routeIs('sgi.programmed') ? 'Programadas' : (request()->routeIs('sgi.executed') ? 'Ejecutadas' : (request()->routeIs('sgi.spaces.*') ? 'Inventario por ubicación' : 'Cronograma')))),'showModuleContext'=>false])
 <main class="wrap @yield('main-class')" id="sgi-content">
+    @isset($elements)<datalist id="sgi-existing-names">@foreach($elements->where('mode','individual')->pluck('name')->unique()->sort() as $existingName)<option value="{{ $existingName }}">@endforeach</datalist>@endisset
     <div role="status" aria-live="polite">
         @if(!$__env->hasSection('hide-success') && session('success'))<p class="sgi-message">{{ session('success') }}</p>@endif
         @if($errors->any())<div class="sgi-message sgi-error" role="alert"><strong>No se guardó la operación.</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
@@ -114,6 +120,26 @@ document.addEventListener('change', event => {
         }
     }
 });
+document.addEventListener('input', event => {
+    const input=event.target;
+    if(!input.matches('[data-name-suggestions]')) return;
+    const list=input.closest('.sgi-name-field').querySelector('[data-name-options]');
+    const needle=input.value.trim().toLocaleLowerCase('es');
+    list.replaceChildren();
+    if(!needle) {list.hidden=true;input.setAttribute('aria-expanded','false');return;}
+    const names=[...document.querySelectorAll('#sgi-existing-names option')].map(option=>option.value);
+    names.filter(name=>name.toLocaleLowerCase('es').includes(needle)).slice(0,8).forEach(name=>{
+        const button=document.createElement('button');button.type='button';button.textContent=name;
+        button.addEventListener('click',()=>{input.value=name;input.readOnly=true;list.hidden=true;input.setAttribute('aria-expanded','false');input.closest('.sgi-name-field').querySelector('[data-name-change]').hidden=false;input.closest('.sgi-name-field').querySelector('[data-name-change]').focus();});list.append(button);
+    });
+    list.hidden=!list.childElementCount;input.setAttribute('aria-expanded',String(!list.hidden));
+});
+document.addEventListener('click',event=>{
+    const change=event.target.closest('[data-name-change]');
+    if(change) {const input=change.closest('.sgi-name-field').querySelector('[data-name-suggestions]');input.readOnly=false;input.value='';change.hidden=true;input.focus();}
+    document.querySelectorAll('[data-name-options]').forEach(list=>{if(!list.parentElement.contains(event.target)) {list.hidden=true;list.parentElement.querySelector('[data-name-suggestions]').setAttribute('aria-expanded','false');}});
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape' && event.target.matches('[data-name-suggestions]')) {const list=event.target.closest('.sgi-name-field').querySelector('[data-name-options]');if(!list.hidden){event.stopPropagation();list.hidden=true;event.target.setAttribute('aria-expanded','false');}}});
 document.querySelectorAll('[data-space-entry-kind]').forEach(field => field.dispatchEvent(new Event('change', {bubbles:true})));
 // Delegate so replacement fragments do not need scripts or listeners re-inserted.
 document.addEventListener('submit', async function (event) {
@@ -229,7 +255,8 @@ modal.querySelectorAll('[data-schedule-create-close]').forEach(b=>b.addEventList
 modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const items=[...panel.querySelectorAll('button,input,select')].filter(x=>!x.disabled && x.type!=='hidden' && x.getClientRects().length);const first=items[0],last=items[items.length-1];if(e.shiftKey && (document.activeElement===first || document.activeElement===panel)){e.preventDefault();last.focus();}else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}}});
 const values=[];
 const update=()=>{codes.querySelectorAll('input').forEach((input,i)=>values[i]=input.value);const units=kind.value==='units';form.querySelector('[data-create-count-label]').hidden=!units;if(!units)count.value='1';const group=form.querySelector('[data-create-group]');group.hidden=kind.value!=='group';group.querySelector('input').disabled=group.hidden;codes.replaceChildren();if(units){for(let i=0;i<Math.min(100,Math.max(1,Number(count.value)||1));i++){const label=document.createElement('label');label.textContent='Código de activo '+(i+1)+' (opcional)';const input=document.createElement('input');input.name='unit_codes['+i+']';input.maxLength=100;input.value=values[i]||'';label.append(input);codes.append(label);}}};
-kind.addEventListener('change',update);count.addEventListener('input',update);update();
+const updateType=()=>{update();const location=kind.value==='intervention';const type=form.querySelector('[data-intervention-type]');type.hidden=location;type.querySelector('select').disabled=location;const details=codes.closest('details');details.hidden=location;form.querySelector('[name="space_id"]').required=location;};
+kind.addEventListener('change',updateType);count.addEventListener('input',updateType);updateType();
 }; initializeScheduleCreate(); document.addEventListener('panel:users-updated',initializeScheduleCreate);
 </script>
 

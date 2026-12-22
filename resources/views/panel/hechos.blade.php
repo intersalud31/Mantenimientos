@@ -135,6 +135,7 @@
                             $fechaProgramada = $formatearFecha((string) ($item['proxima_fecha_programada'] ?? ''));
                             $fechaEjecucion = $formatearFecha((string) ($item['fecha_ejecucion'] ?? ''));
                             $accionesFila = [
+                                ['type'=>'link', 'label'=>'Editar mantenimiento', 'href'=>route('panel.hechos.editar', $item['mantenimiento_id'])],
                                 [
                                     'type' => 'button',
                                     'label' => 'Ver detalle',

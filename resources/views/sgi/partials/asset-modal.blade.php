@@ -15,7 +15,7 @@
         @if($space->id)<p class="mini" data-kind-description="intervention" hidden>Registra mantenimientos o inspecciones de las instalaciones de esta ubicación. Ejemplos: Pintura de paredes, reparación de pisos e inspección de techos.</p>@endif
         @endif
         <div class="sgi-grid">
-            <label><span data-element-name-label>Equipo/ Activo</span><input name="name" maxlength="160" required value="{{ old('name',$elementEdit?->name) }}"></label>
+            <div class="sgi-name-field"><label><span data-element-name-label>Equipo/ Activo</span><input name="name" data-name-suggestions autocomplete="off" maxlength="160" required value="{{ old('name',$elementEdit?->name) }}" aria-autocomplete="list" aria-expanded="false"></label><div class="sgi-name-options" data-name-options hidden></div><button type="button" class="sgi-name-change" data-name-change hidden>Cambiar selección</button></div>
             @unless($spaceContext)
             <label>Espacio físico<select name="space_id" @disabled($elementEdit) data-space-select><option value="">Sin espacio asignado</option>@foreach($spaces as $optionSpace)<option value="{{ $optionSpace->id }}" data-name="{{ $optionSpace->name }}" data-site="{{ $optionSpace->site }}" @selected((string)old('space_id',$elementEdit?->space_id)===(string)$optionSpace->id)>{{ $optionSpace->name }}{{ $optionSpace->site ? ' · '.$optionSpace->site : '' }}</option>@endforeach</select>@if($elementEdit)<span class="mini"><a href="{{ route('sgi.spaces.element',$elementEdit->id) }}">Consultar ubicación y traslados</a></span>@endif</label>
             <label>Área / Proceso<input name="area_process" @readonly($elementEdit?->space_id) maxlength="160" value="{{ old('area_process',$elementEdit?->area_process) }}"></label>

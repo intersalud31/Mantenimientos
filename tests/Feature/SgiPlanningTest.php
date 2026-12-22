@@ -99,6 +99,45 @@ final class SgiPlanningTest extends TestCase
             'name'=>'Aire acondicionado','quantity'=>1,'reason'=>'Alta de prueba','with_plan'=>0];
     }
 
+    public function test_integrated_detail_history_and_location_activity_permissions(): void
+    {
+        $space=$this->newSpace('Sala historial integrado');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]))[0];
+        $this->get(route('sgi.spaces.element',$id))->assertOk()->assertSee('Observaciones e historial')->assertSee('Historial de traslados')->assertDontSee('Actividades pendientes de revisión');
+        $this->post(route('sgi.elements.observations.store',$id),['request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'category'=>'general','body'=>'Observación sintética','from_detail'=>'1'])->assertRedirect(route('sgi.spaces.element',$id));
+        $this->get(route('sgi.spaces.element',$id))->assertOk()->assertSee('Observación sintética');
+        $location=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura sintética']))[0];
+        $this->get(route('sgi.spaces.element',$location))->assertOk()->assertDontSee('Historial de traslados')->assertDontSee('Trasladar equipo/activo');
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.spaces.element',$id))->assertForbidden();
+        $this->post(route('sgi.elements.observations.store',$id),['request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'category'=>'general','body'=>'No autorizado','from_detail'=>'1'])->assertForbidden();
+        self::assertSame(1,DB::table('sgi_element_notes')->where('element_id',$id)->count());
+    }
+
+    public function test_schedule_creates_location_activity_visible_in_inventory(): void
+    {
+        $space=$this->newSpace('Sala central');
+        $input=array_replace($this->spaceInput($space),['scope'=>'schedule-create','space_id'=>$space,'entry_kind'=>'intervention',
+            'name'=>'Pintura','frequency'=>'annual','anchor'=>'2026-12-18','plan_version'=>0,'plan_active'=>1,'document_policy'=>'optional']);
+        $this->post(route('sgi.schedule.save'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Pintura')->assertDontSee('Añadir elemento');
+        self::assertSame('space',DB::table('sgi_elements')->where('name','Pintura')->value('mode'));
+    }
+
+    public function test_inventory_names_are_normalized_and_similar_names_remain_allowed(): void
+    {
+        $space=$this->newSpace('Sala nombres');
+        $input=array_replace($this->spaceInput($space),['name'=>'Silla','unit_count'=>2]);
+        self::assertCount(2,$this->spaces()->addUnits(Auth::guard(),$input));
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['name']='  Silla   ';
+        self::assertCount(2,$this->spaces()->addUnits(Auth::guard(),$input));
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['name']='Sillla';
+        self::assertCount(2,$this->spaces()->addUnits(Auth::guard(),$input));
+        self::assertSame(2,DB::table('sgi_elements')->where('name','Sillla')->count());
+    }
+
     public function test_location_activity_form_saves_observation_and_is_not_counted_as_physical_inventory(): void
     {
         $space=$this->newSpace('Sala de pintura');

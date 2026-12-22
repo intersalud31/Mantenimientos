@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Services\Sgi;
+
+use App\Security\Sgi\SgiAccess;
+use DomainException;
+use Illuminate\Contracts\Auth\Guard;
+use Illuminate\Database\Connection;
+
+/** Read-only diagnostic; it does not authorize changes to existing schedules. */
+final class CycleReconciliation
+{
+    public function __construct(private readonly Connection $db, private readonly SgiAccess $access) {}
+
+    public function inspect(Guard $guard, int $planId, string $until, string $asOf): array
+    {
+        if ($planId < 1) throw new DomainException('Invalid plan identity.');
+        ActivityGenerator::date($until);
+        ActivityGenerator::date($asOf);
+
+        return $this->access->authorized($guard, 'sgi.read', function () use ($planId, $until, $asOf) {
+            $plan=$this->db->table('sgi_plans')->where('id',$planId)->first();
+            if (!$plan) throw new DomainException('Plan not found.');
+            $element=$this->db->table('sgi_elements')->where('id',$plan->element_id)->first();
+            if (!$element) throw new DomainException('Plan element not found.');
+            $reference='sgi-plan:'.$planId;
+            $activities=$this->db->table('sgi_activities as a')
+                ->leftJoin('sgi_activity_context as c','c.activity_id','=','a.id')
+                ->where(function ($q) use ($planId,$reference) {
+                    $q->where('c.plan_id',$planId)->orWhere('a.plan_reference',$reference);
+                })->select('a.*','c.plan_id as context_plan_id','c.scheduled_start','c.scheduled_end')->orderBy('a.id')->get();
+            $schedules=$this->db->table('sgi_schedules')->where('plan_id',$planId)->orderBy('id')->get();
+            $executions=$this->db->table('sgi_executions')->whereIn('schedule_id',$schedules->pluck('id'))->orderBy('id')->get()->keyBy('schedule_id');
+            $events=$this->db->table('sgi_quantity_events')->whereIn('activity_id',$activities->pluck('id'))->orderBy('activity_id')->orderBy('sequence')->get()->groupBy('activity_id');
+            $issues=[];$occurrences=[];$history=[];$knownActivities=[];
+            foreach ($activities as $activity) {
+                if ($activity->plan_reference!==$reference || ($activity->context_plan_id!==null && (int)$activity->context_plan_id!==$planId)) {
+                    $issues[]=['code'=>'activity_plan_mismatch','activity_id'=>(int)$activity->id];
+                    continue;
+                }
+                $knownActivities[$activity->occurrence_key]=$activity;
+                $state=new ActivityQuantities((int)$activity->original_quantity);
+                foreach ($events[$activity->id] ?? [] as $event) {
+                    if ($event->type==='reverse') $state->reverse($event->target_id,$event->reason);
+                    else $state->record($event->request_id,$event->type,(int)$event->quantity,$event->reason,json_decode($event->dependencies,true,512,JSON_THROW_ON_ERROR));
+                }
+                $totals=$state->totals();
+                if ($totals['authorized']!==1 || $totals['cancelled']!==0 || $totals['executed']>1) $issues[]=['code'=>'non_individual_quantity','activity_id'=>(int)$activity->id];
+                $occurrences[$activity->occurrence_key]=['key'=>$activity->occurrence_key,'element_id'=>(string)$plan->element_id,
+                    'plan_id'=>$reference,'start'=>$activity->starts_on,'end'=>$activity->ends_on,'precision'=>$activity->precision,
+                    'commitment'=>'confirmed','activity_id'=>(int)$activity->id,'adjusted_start'=>$activity->scheduled_start,
+                    'adjusted_end'=>$activity->scheduled_end];
+            }
+            foreach ($schedules as $schedule) {
+                $key=$schedule->occurrence_key;
+                $activity=$knownActivities[$key] ?? null;
+                $execution=$executions[$schedule->id] ?? null;
+                if (!$activity && $this->db->table('sgi_activities')->where('occurrence_key',$key)->exists()) {
+                    $issues[]=['code'=>'schedule_activity_plan_mismatch','schedule_id'=>(int)$schedule->id];
+                }
+                if ($activity && (($activity->scheduled_start ?? $activity->starts_on)!==$schedule->expected_start || ($activity->scheduled_end ?? $activity->ends_on)!==$schedule->expected_end)) {
+                    $issues[]=['code'=>'schedule_window_mismatch','schedule_id'=>(int)$schedule->id];
+                }
+                if ((int)$schedule->quantity!==1) $issues[]=['code'=>'non_individual_schedule','schedule_id'=>(int)$schedule->id];
+                if (!isset($occurrences[$key])) {
+                    $occurrences[$key]=['key'=>$key,'element_id'=>(string)$plan->element_id,'plan_id'=>$reference,
+                        'start'=>$schedule->expected_start,'end'=>$schedule->expected_end,'precision'=>$schedule->precision,'commitment'=>'scheduled'];
+                }
+                $occurrences[$key]['commitment']='scheduled';
+                $occurrences[$key]['schedule_id']=(int)$schedule->id;
+                $occurrences[$key]['scheduled_on']=$schedule->scheduled_on;
+                $occurrences[$key]['expected_start']=$schedule->expected_start;
+                $occurrences[$key]['expected_end']=$schedule->expected_end;
+                if (!$execution) continue;
+                if (!$activity || (int)$execution->quantity!==1) {
+                    $issues[]=['code'=>'execution_without_individual_activity','execution_id'=>(int)$execution->id];
+                    continue;
+                }
+                $matching=collect($events[$activity->id] ?? [])->where('request_id','schedule-execute:'.$schedule->id)->first();
+                $activityEvents=$events[$activity->id] ?? collect();
+                if (!$matching || $matching->type!=='execute' || (int)$matching->quantity!==1 || $activityEvents->contains(fn ($event) => $event->type==='reverse' && $event->target_id===$matching->request_id)) {
+                    $issues[]=['code'=>'execution_history_requires_review','execution_id'=>(int)$execution->id];
+                    continue;
+                }
+                $history[]=['id'=>'execution:'.$execution->id,'element_id'=>(string)$plan->element_id,'plan_id'=>$reference,
+                    'type'=>'execute','date'=>$execution->executed_on,'occurrence_key'=>$key,'registration_id'=>(int)$execution->id];
+            }
+            foreach ($activities as $activity) {
+                foreach ($events[$activity->id] ?? [] as $event) {
+                    if ($event->type==='execute' && !collect($schedules)->contains(fn ($s) => $s->occurrence_key===$activity->occurrence_key && $event->request_id==='schedule-execute:'.$s->id && isset($executions[$s->id]))) {
+                        $issues[]=['code'=>'unmatched_execution_event','activity_id'=>(int)$activity->id];
+                    }
+                }
+            }
+            if ($element->mode!=='individual' || (int)$element->quantity!==1 || (int)$plan->quantity!==1) $issues[]=['code'=>'non_individual_plan'];
+            usort($history,static fn ($a,$b) => $a['registration_id'] <=> $b['registration_id']);
+            // Existing records do not establish relationships between consecutive cycle occurrences.
+            if (count($history)>1) $issues[]=['code'=>'cycle_provenance_unavailable'];
+            if ($history!==[] && count($occurrences)>count($history)) $issues[]=['code'=>'commitment_provenance_unavailable'];
+            $rule=json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR);
+            $result=(new CycleEventHistory())->calculate((string)$plan->element_id,$reference,$plan->anchor,$until,$rule,array_values($occurrences),$history,$asOf,null,$plan->until);
+            if ($issues!==[]) {
+                $result['status']='requires_review';
+                $result['requires_review']=true;
+                $result['proposed']=[];
+            }
+            return ['plan_id'=>$planId,'plan_version'=>(int)$plan->version,'issues'=>$issues,'cycle'=>$result];
+        });
+    }
+}

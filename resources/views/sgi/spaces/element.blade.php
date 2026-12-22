@@ -1,8 +1,7 @@
 @extends('sgi.layout')
 @section('title','Ficha del activo SGI')
 @section('content')
-<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">Identificador SGI: SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }}@if($element->code) · Código físico: {{ $element->code }}@endif</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver a la ubicación</a></section>
-<section class="card panel-card"><h2 class="panel-section-title">Ubicación actual</h2><p>{{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin ubicación asignada' }}</p><div class="sgi-actions"><a class="btn btn-ghost" href="{{ route('sgi.elements.observations',$element->id) }}">Observaciones e historial</a>@can('sgi.plan')<a class="btn btn-ghost" href="{{ route('sgi.index',['element_edit'=>$element->id]) }}#element-form">Editar equipo/activo</a>@endcan</div></section>
+<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }} @if($element->code) · {{ $element->code }} @endif · {{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin ubicación asignada' }}</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver a la ubicación</a></section>
 @can('sgi.plan')@if($element->active && $element->mode==='quantity')
 <section class="card panel-card" id="quantity"><details open><summary>Agregar unidades al conjunto</summary>
 <p class="muted">Cantidad física actual: {{ $element->quantity }}. Las unidades agregadas se incorporan a los planes activos para sus próximas ocurrencias. Las actividades ya programadas, confirmadas o ejecutadas conservan su alcance.</p>
@@ -16,12 +15,14 @@
 <section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Planes de intervención</h2></div><div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Intervención</th><th>Frecuencia</th><th>Inicio</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>
 @forelse($plans->where('element_id',$element->id) as $plan)<tr><td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan->intervention] ?? $plan->intervention }}</td><td>{{ \App\Services\Sgi\PlanningOptions::label(json_decode($plan->rule,true)) }}</td><td>{{ \Carbon\Carbon::parse($plan->anchor)->format('d/m/Y') }}</td><td>{{ $plan->quantity }}</td><td>{{ $plan->active ? 'Activo' : 'Inactivo' }}</td></tr>@empty<tr><td colspan="5" class="muted">Sin plan definido.</td></tr>@endforelse
 </tbody></table></div></section>
-<section class="card panel-card"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Actividades pendientes de revisión</h2><p class="muted panel-section-subtitle">Un traslado conserva las fechas y la ubicación histórica de las actividades existentes.</p></div></div>
+@if($schedules->isNotEmpty() || count($pending)>0)
+<section class="card panel-card"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Actividades pendientes</h2></div></div>
 <div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Actividad</th><th>Fecha</th><th>Ubicación registrada</th><th>Acceso</th></tr></thead><tbody>
 @foreach($schedules as $schedule)@php($snapshot=json_decode($schedule->snapshot,true))<tr><td>Programada</td><td>{{ \Carbon\Carbon::parse($schedule->scheduled_on)->format('d/m/Y') }}</td><td>{{ $snapshot['element']['area_process'] ?? 'Sin registrar' }}</td><td><a href="{{ route('sgi.programmed',['q'=>$element->name]) }}">Ver programados</a></td></tr>@endforeach
 @foreach($pending as $activity)@php($snapshot=json_decode($activity->snapshot,true))<tr><td>Confirmada con saldo pendiente</td><td>{{ \Carbon\Carbon::parse($activity->scheduled_end)->format('d/m/Y') }}</td><td>{{ $snapshot['element']['area_process'] ?? 'Sin registrar' }}</td><td><a href="{{ route('sgi.upcoming',['q'=>$element->name]) }}">Ver próximos</a></td></tr>@endforeach
 @if($schedules->isEmpty() && count($pending)===0)<tr><td colspan="4" class="muted">No hay programaciones ni actividades confirmadas pendientes.</td></tr>@endif
 </tbody></table></div></section>
+@endif
 @can('sgi.plan')@if($element->active && $element->mode!=='space')
 <section class="card panel-card"><details @if(old('moved_on')) open @endif><summary>Trasladar {{ $element->mode==='quantity' ? 'conjunto completo' : 'equipo/activo' }}</summary>
 <form method="post" action="{{ route('sgi.spaces.move',$element->id) }}" data-sgi-form>@csrf
@@ -32,8 +33,17 @@
 <div class="sgi-actions"><button type="submit" class="btn btn-primary">Registrar traslado</button></div>
 </form></details></section>
 @endif @endcan
-<section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Historial de traslados</h2></div>
+<section class="card panel-card"><h2 class="panel-section-title">Observaciones e historial</h2>
+@if($notesReady) @can('sgi.execute')
+<form method="post" action="{{ route('sgi.elements.observations.store',$element->id) }}" data-sgi-form>@csrf
+<input type="hidden" name="request_id" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="from_detail" value="1">
+<label>Tipo<select name="category">@foreach($categories as $key=>$category)<option value="{{ $key }}">{{ $category }}</option>@endforeach</select></label>
+<label>Observación<textarea name="body" required maxlength="16000"></textarea></label><div class="sgi-actions"><button class="btn btn-primary">Guardar observación</button></div></form>
+@endcan @endif
+@forelse($entries as $entry)<article class="sgi-row"><strong>{{ $entry->kind==='execution' ? 'Observación de ejecución' : ($categories[$entry->category] ?? 'Observación') }}</strong><p class="muted">{{ \Carbon\Carbon::parse($entry->created_at)->timezone('America/Bogota')->format('d/m/Y H:i') }} · {{ $entry->registered_by }}</p><p class="sgi-note-text">{{ $entry->body }}</p>@if($entry->evidence_path)<a href="{{ route('sgi.evidence',$entry->id) }}">Ver constancia PDF</a>@endif</article>@empty<p class="muted">Sin observaciones registradas.</p>@endforelse
+@if($entries->hasPages())<nav class="sgi-actions">@if($entries->previousPageUrl())<a href="{{ $entries->previousPageUrl() }}">Anterior</a>@endif @if($entries->nextPageUrl())<a href="{{ $entries->nextPageUrl() }}">Siguiente</a>@endif</nav>@endif
+@if($element->mode!=='space')<div class="panel-card-header"><h3 class="panel-section-title">Historial de traslados</h3></div>
 <div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Fecha</th><th>Origen</th><th>Destino</th><th>Motivo</th><th>Registrado por</th></tr></thead><tbody>
 @forelse($movements as $movement)<tr><td>{{ \Carbon\Carbon::parse($movement->moved_on)->format('d/m/Y') }}</td><td>{{ $movement->from_name ?? 'Sin ubicación asignada' }}</td><td>{{ $movement->to_name ?? 'Sin ubicación asignada' }}</td><td>{{ $movement->reason }}</td><td>{{ $movement->actor_name ?? $movement->actor_reference }}</td></tr>@empty<tr><td colspan="5" class="muted">Sin traslados registrados. No se infieren movimientos anteriores.</td></tr>@endforelse
-</tbody></table></div></section>
+</tbody></table></div>@endif</section>
 @endsection

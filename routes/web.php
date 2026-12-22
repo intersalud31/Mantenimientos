@@ -43,6 +43,8 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/proximos', [PanelController::class, 'proximos'])->name('panel.proximos');
     Route::get('/panel/programados', [PanelController::class, 'programados'])->name('panel.programados');
     Route::get('/panel/hechos', [PanelController::class, 'hechos'])->name('panel.hechos');
+    Route::get('/panel/hechos/{id}/editar', [\App\Http\Controllers\EditarMantenimientoController::class, 'edit'])->whereNumber('id')->name('panel.hechos.editar');
+    Route::post('/panel/hechos/{id}/editar', [\App\Http\Controllers\EditarMantenimientoController::class, 'update'])->whereNumber('id')->name('panel.hechos.actualizar');
     Route::get('/panel/evidencia/{mantenimientoId}', [PanelController::class, 'evidenciaPdf'])->name('panel.evidencia.pdf');
     Route::post('/panel/usuarios/crear', [PanelController::class, 'crearUsuario'])->name('panel.usuarios.crear');
     Route::post('/panel/usuarios/actualizar', [PanelController::class, 'actualizarUsuario'])->name('panel.usuarios.actualizar');

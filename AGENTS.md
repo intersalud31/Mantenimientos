@@ -39,6 +39,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 - Frontend: Blade y Laravel Mix/Webpack, no asumir Vite. Revisa parciales y pruebas de renderizado al modificar vistas. Preserva UTF-8, tildes y nombres; nunca repares historicos mediante conversiones o sustituciones masivas no autorizadas.
 
 - Controllers coordinan solicitudes; la logica de negocio pertenece a Services.
+- SGI: el alta y la edicion de activos, actividades de ubicacion y planes se realizan desde Cronograma; Inventario por ubicacion conserva consultas, historiales y traslados.
 - Las consultas y escrituras sobre el esquema legacy pertenecen a `app/Services/Legacy`.
 - Blade no debe contener consultas ni calculos de negocio.
 - Compatibilidad actual de autenticacion: `usuarios_sistema`, `password_hash`, `estado`, `rol`, sesion `usuario_autenticado`, `legacy.auth` y `can:access-panel`. Preserva sus contratos salvo cambio expresamente autorizado; la obligacion permanente es proteger identidad, sesiones y autorizacion, no perpetuar mecanismos vulnerables. Conserva CSRF.
