@@ -147,6 +147,18 @@ final class CycleEventHistory
                 unset($candidates[$key]);
             }
         }
+        // A candidate with the same key must not conceal a different stored
+        // window merely because another stored key already conflicted with it.
+        foreach ($replacements as $key => $candidate) {
+            if (!isset($history['occurrences'][$key])) continue;
+            $existing=$history['occurrences'][$key];
+            if ($existing['start'] !== $candidate['start'] || $existing['end'] !== $candidate['end']
+                || (isset($existing['precision']) && $existing['precision'] !== $candidate['precision'])
+                || ($existing['origin_execution_id'] ?? null) !== ($candidate['origin_execution_id'] ?? null)) {
+                $existing['executed']=isset($history['active'][$key]);
+                $conflicts[$key]=$existing;
+            }
+        }
         foreach ($history['occurrences'] as $key => $occurrence) {
             $occurrence['executed']=isset($history['active'][$key]);
             $preserved[$key]=$occurrence;

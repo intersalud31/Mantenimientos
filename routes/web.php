@@ -79,6 +79,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::get('/proximos', [\App\Http\Controllers\Sgi\PlanningController::class, 'upcoming'])->middleware('can:sgi.read')->name('sgi.upcoming');
     Route::get('/programados', [\App\Http\Controllers\Sgi\PlanningController::class, 'programmed'])->middleware('can:sgi.read')->name('sgi.programmed');
     Route::post('/ejecutar', [\App\Http\Controllers\Sgi\PlanningController::class, 'execute'])->middleware('can:sgi.execute')->name('sgi.execute');
+    Route::post('/ejecutados/{id}/revertir', [\App\Http\Controllers\Sgi\PlanningController::class, 'reverse'])->whereNumber('id')->middleware('can:sgi.reverse')->name('sgi.reverse');
     Route::get('/ejecutados', [\App\Http\Controllers\Sgi\PlanningController::class, 'executed'])->middleware('can:sgi.read')->name('sgi.executed');
     Route::get('/ejecutados/{id}/constancia', [\App\Http\Controllers\Sgi\PlanningController::class, 'evidence'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.evidence');
     Route::post('/programar', [\App\Http\Controllers\Sgi\PlanningController::class, 'program'])->middleware('can:sgi.plan')->name('sgi.program');

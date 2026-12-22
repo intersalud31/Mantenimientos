@@ -181,6 +181,8 @@ Para administrar bases con phpMyAdmin, no asumir que el phpMyAdmin de XAMPP mues
 
 ### SGI
 
+- **Decisión funcional:** cada equipo o activo físico debe tener identidad, observaciones y fechas independientes para cada plan. Las altas múltiples crean unidades individuales; los conjuntos con un plan compartido dejan de ser la modalidad objetivo. La sustitución es progresiva y no autoriza alterar historiales existentes. Véase [ADR 0031](docs/adr/0031-sgi-fechas-individuales.md).
+- **Estado del cambio:** la creación por conjuntos está bloqueada en el alta de Cronograma; aún existen datos y componentes históricos por cantidad que requieren conciliación y adaptación antes de retirarlos. La integración individual no está completamente validada ni aplicada a la base habitual.
 - Cronograma con campos del formato SGI-FOR-015, elementos y planes independientes de TI.
 - Frecuencias predefinidas/personalizadas, anclajes y múltiples ocurrencias mensuales.
 - Próximos calculados sin escribir al consultar; programación con snapshot y validación en servidor.

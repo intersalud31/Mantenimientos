@@ -116,12 +116,87 @@ por actividad; los cumplimientos verificables se ordenan por ID de ejecución.
 Los errores de historial y datos inválidos se propagan, sin presentar resultados
 parciales como válidos. Las propuestas candidatas son diagnóstico, no autorización.
 
-Este adaptador aún no está conectado a pantallas ni a programación o ejecución.
+En esa etapa el adaptador aún no estaba conectado a programación ni ejecución.
 El 22/12/2026 se consultaron solo nombre de base, host y columnas de las diez
 tablas usadas: `mantenimientos_ti_sgi` en `db` contiene las columnas requeridas.
 No se verificaron índices, restricciones ni datos. Antes de activar el
 flujo deberá verificarse concurrencia y aislamiento, y definir
-una representación persistente para procedencia y reversiones. No se ha creado
-ni aplicado una migración. El archivo `tests/Isolated/CycleReconciliationTest.php`
+una representación persistente para procedencia y reversiones. En esa etapa no se
+había creado ni aplicado una migración. El archivo `tests/Isolated/CycleReconciliationTest.php`
 solo puede ejecutarse con su base sintética dedicada y vacía, en una red aislada;
 rechaza ejecuciones sin la marca específica y comprueba el nombre y tablas.
+
+## Persistencia preparada para la integración
+
+La migración `2026_12_22_000010_individual_cycle_persistence` conserva las
+ejecuciones y rutas de evidencia existentes. Una columna generada con índice
+único admite como máximo una ejecución no revertida por programación, mientras
+permite conservar varias ejecuciones históricas. Una fila de `sgi_cycle_origins`
+con origen nulo representa una raíz conocida; la ausencia de fila indica
+procedencia desconocida y exige conciliación. `sgi_execution_reversals` conserva
+fecha, motivo y actor; la ejecución original conserva todos sus campos.
+
+`IndividualCycleStore` es un adaptador interno sin rutas ni autorización propia.
+Serializa sus operaciones por plan, rechaza orígenes ajenos, revertidos o
+cronológicamente incompatibles, y bloquea la reversión de una ejecución con
+dependientes ejecutadas activas. Los callbacks deben registrar, en la misma
+conexión y transacción, los eventos de cantidad y auditoría; el servicio futuro
+debe autorizar, coordinar archivos y conciliar los compromisos existentes. El
+índice SQL protege la unicidad por programación incluso fuera del adaptador;
+la coherencia de dependencias requiere usar el adaptador y no escrituras SQL
+directas. En esa etapa aún no se había conectado al flujo operativo.
+
+La migración no se ha aplicado a la base habitual. MariaDB ejecuta DDL con
+confirmación implícita: antes de aplicarla se requiere revisar el esquema e
+índices reales, datos, respaldo y recuperación, y obtener autorización expresa.
+Un fallo de migración puede dejar cambios parciales; `down` no elimina historial.
+
+Validación aislada: MariaDB 11.4.14 y PHP 8.4.28; la prueba de migración y
+persistencia, junto con las dos pruebas previas de persistencia y concurrencia,
+pasó con 3 pruebas y 80 aserciones. Se probaron dos conexiones concurrentes,
+fallos inyectados, ejecución vigente única y conservación de la ruta histórica.
+La suite de planificación presentó 10 fallos y 3 errores tanto con la migración
+como en la comparación sin ella; la prueba de acceso de integración falla por
+una fixture previa sin columna `rol`. No se modificaron esos comportamientos.
+
+## Programación y ejecución individual
+
+Próximos usa el replay para planes individuales de cantidad uno. Intervalos
+proponen la siguiente fecha desde el último cumplimiento activo; calendarios y
+fechas exactas conservan sus ventanas. Al programar se guarda la ventana original
+y su procedencia; al ejecutar se usan esa ventana y el adaptador transaccional,
+con evento de cantidad y auditoría en la misma transacción. El PDF nuevo se
+compensa si falla la operación. Un plan con programaciones conserva elemento,
+anclaje y frecuencia. En el código actual los planes por cantidad y ubicaciones
+conservan su flujo; la modalidad por cantidad no es el objetivo aprobado y queda
+pendiente de sustitución conforme al [ADR 0031](0031-sgi-fechas-individuales.md).
+
+El diagnóstico omite propuestas ante datos históricos ambiguos y preserva los
+compromisos existentes. Próximos identifica los planes individuales incompletos
+o pendientes de conciliación; esta consulta es informativa y aún no permite
+resolver los conflictos. Las propuestas anuales de planes individuales usan el mismo
+cálculo y conservan la procedencia en la ventana confirmada. Los indicadores
+semestrales usan el mismo cálculo para la proyección individual y conservan las
+actividades y programaciones históricas en su periodo previsto. En intervalos
+solo proyectan la siguiente ocurrencia, sin asumir ejecuciones futuras. Si un
+ciclo exige revisión, se excluyen sus nuevas proyecciones, se muestra un aviso
+de posible información incompleta y no se clasifica su activo como no exigible
+solo por la ausencia de una proyección confiable.
+No se ha aplicado la migración a la base habitual; este flujo depende de ella.
+
+## Reversión operativa individual
+
+Una ejecución generada por el flujo individual puede revertirse con `sgi.reverse`
+y motivo obligatorio. El servicio revalida autorización y registra la reversión,
+el evento de cantidad y la auditoría en la misma transacción. Se bloquea si una
+ejecución dependiente sigue activa. Las programaciones dependientes se conservan
+y el cálculo exige revisión cuando su origen fue revertido. Las ejecuciones y
+evidencias no se eliminan; se admite una nueva ejecución para la programación.
+Programados conserva la fecha y señala las programaciones cuyo origen fue
+revertido; no ofrece marcarlas como hechas y el servidor también rechaza esa
+ejecución hasta resolver su procedencia.
+El replay ordena ejecuciones y reversiones por el ID del evento de cantidad y
+acepta las identidades anteriores cuando existe correspondencia verificable.
+Las ejecuciones históricas sin ventana individual confiable requieren conciliación
+y no son reversibles desde este flujo. El historial muestra actor, fecha y motivo;
+los listados operativos e indicadores usan ejecuciones vigentes.

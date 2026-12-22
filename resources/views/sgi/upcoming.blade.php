@@ -2,6 +2,10 @@
 @section('title','Por programar')
 @section('content')
 <section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">Por programar</h1><p class="module-header-subtitle">Intervenciones pendientes de programación.</p></div></section>
+@if(count($reviewPlans))
+<section class="card panel-card" role="status"><h2 class="panel-section-title">Planes pendientes de revisión</h2><p>Estos planes conservan sus registros, pero no se proponen nuevas fechas mientras exista información incompleta o por conciliar.</p>
+<ul>@foreach($reviewPlans as $review)<li>{{ $review['name'] }}@if($review['code']) · {{ $review['code'] }}@endif · {{ $review['intervention'] }} · Plan {{ $review['plan_id'] }}: {{ $review['status']==='incomplete' ? 'datos incompletos' : 'requiere conciliación' }}. <a href="{{ route('sgi.index',['plan_edit'=>$review['plan_id']]) }}">Ver plan</a></li>@endforeach</ul></section>
+@endif
 <section class="card panel-card sgi-asset-search"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Buscar equipos y activos</h2><p class="muted panel-section-subtitle">Incluye vencidas y previstas hasta el {{ \Carbon\Carbon::parse($until)->format('d/m/Y') }}.</p></div></div>
 <x-panel.live-search :action="route('sgi.upcoming')" name="q" label="Buscar actividades" placeholder="Equipo, código de activo, área o ubicación" :value="request('q','')" target="#sgi-upcoming-list" />
 </section>

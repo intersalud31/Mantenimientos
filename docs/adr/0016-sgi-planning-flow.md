@@ -1,5 +1,9 @@
 # ADR 0016: primer flujo funcional de planificacion SGI
 
+> Antecedente histórico: la decisión sobre conjuntos y planes por cantidad fue
+> sustituida por [ADR 0031](0031-sgi-fechas-individuales.md). Este documento
+> describe el diseño de la etapa original, no la modalidad funcional solicitada.
+
 ## Alcance y decisiones
 
 Se reutilizan ActivityGenerator, ActivityQuantities, ActivityStore y SgiAccess.

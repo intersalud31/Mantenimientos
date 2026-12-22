@@ -38,8 +38,9 @@ final class PlanningController extends Controller
             $key=$equivalent ? json_encode([$element->name,$element->space_id,$element->area_process,$element->location,$element->active,
                 $plan ? [$plan->intervention,$plan->responsible,$plan->responsible_process,$plan->provider_personnel,$plan->quantity,
                     $plan->anchor,$plan->until,$plan->rule,$plan->document_policy,$plan->active] : null],JSON_THROW_ON_ERROR) : 'element:'.$element->id.':'.($plan?->id ?? 'none');
-            if (!isset($grouped[$key])) $grouped[$key]=['row'=>$row,'members'=>[]];
+            if (!isset($grouped[$key])) $grouped[$key]=['row'=>$row,'members'=>[],'quantity'=>0];
             $grouped[$key]['members'][]=$row;
+            $grouped[$key]['quantity']+=(int)$element->quantity;
         }
         $data['displayRows']=array_values($grouped);
         $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
@@ -71,7 +72,7 @@ final class PlanningController extends Controller
         $rows=$this->planning->upcoming($this->guard,$today,$v['q'] ?? '');
         $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
             (int)($v['page'] ?? 1),['path'=>route('sgi.upcoming'),'query'=>$request->query()]);
-        return view('sgi.upcoming',['rows'=>$page,'today'=>$today,'until'=>\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d'),
+        return view('sgi.upcoming',['rows'=>$page,'reviewPlans'=>$this->planning->cyclesRequiringReview($this->guard,$today),'today'=>$today,'until'=>\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d'),
             'festivosCalendario'=>app(\App\Services\Legacy\PeriodicidadMantenimientoService::class)->festivosEntre((int)substr($today,0,4)-10,(int)substr($today,0,4)+10)]);
     }
 
@@ -140,6 +141,15 @@ final class PlanningController extends Controller
         $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
             (int)($v['page'] ?? 1),['path'=>route('sgi.executed'),'query'=>$request->query()]);
         return view('sgi.executed',['rows'=>$page]);
+    }
+
+    public function reverse(Request $request, int $id)
+    {
+        $v=$request->validate(['reason'=>['required','string','max:1000']]);
+        return $this->write(function () use ($id,$v) {
+            $this->planning->reverseExecution($this->guard,$id,$v['reason']);
+            return redirect()->route('sgi.executed')->with('success','Ejecución revertida; su historial se conserva.');
+        });
     }
 
     public function evidence(int $id)

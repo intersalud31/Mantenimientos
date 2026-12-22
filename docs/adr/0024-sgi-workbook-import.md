@@ -1,5 +1,10 @@
 # ADR 0024: carga controlada SGI-FOR-015 y retiro del responsable interno
 
+> Las referencias a agrupaciones documentan una importación histórica. La
+> modalidad funcional solicitada ahora es individual, conforme al
+> [ADR 0031](0031-sgi-fechas-individuales.md); este cambio no autoriza alterar
+> los datos o evidencias importados.
+
 ## Decisiones aprobadas el 14/12/2026
 
 - Importar la hoja CRONOGRAMA MANTE-INSPE del Excel suministrado.

@@ -12,11 +12,21 @@
 <td><div class="sgi-note-preview">@if(trim($row->observations ?? '')!==''){{ \Illuminate\Support\Str::limit($row->observations,100) }}@else Sin observaciones registradas @endif</div></td>
 <td>@if($row->evidence_path)<a class="btn btn-ghost" href="{{ route('sgi.evidence',$row->id) }}">Ver PDF</a>@else PDF no adjunto @endif</td>
 <td>
+    @if($row->reversed_at)<p>Revertida el {{ $row->reversed_on }} por {{ $row->reversal_actor }}: {{ $row->reversal_reason }}</p>@endif
     <x-panel.action-menu menu-id="sgi-execution-actions-{{ $row->id }}" label="Acciones de la actividad ejecutada"
         :actions="[
             ['label'=>'Ver detalle','href'=>route('sgi.elements.observations',['id'=>$row->snapshot['element']['id'],'execution'=>$row->id])],
             ['label'=>'Historial del activo','href'=>route('sgi.elements.observations',$row->snapshot['element']['id'])],
         ]" />
+    @can('sgi.reverse')
+    @if(!$row->reversed_at && isset($row->snapshot['cycle_window']))
+    <form method="POST" action="{{ route('sgi.reverse',$row->id) }}" onsubmit="return confirm('¿Revertir esta ejecución?');">
+        @csrf
+        <label>Motivo de reversión <input name="reason" required maxlength="1000"></label>
+        <button type="submit" class="btn btn-ghost">Revertir</button>
+    </form>
+    @endif
+    @endcan
 </td></tr>
 @empty<tr><td class="muted panel-table-empty" colspan="9">No hay ejecuciones registradas para esta consulta.</td></tr>@endforelse
 </tbody></table></div>@if($rows->hasPages())<nav class="sgi-actions" aria-label="Páginas de ejecutados">@if($rows->previousPageUrl())<a href="{{ $rows->previousPageUrl() }}">Anterior</a>@endif @if($rows->nextPageUrl())<a href="{{ $rows->nextPageUrl() }}">Siguiente</a>@endif</nav>@endif</div></section>

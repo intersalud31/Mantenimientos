@@ -31,9 +31,11 @@ final class CycleReconciliationTest extends TestCase
             'CREATE TABLE sgi_elements (id BIGINT PRIMARY KEY, mode VARCHAR(20), quantity INT) ENGINE=InnoDB',
             'CREATE TABLE sgi_plans (id BIGINT PRIMARY KEY, element_id BIGINT, quantity INT, anchor DATE, until DATE NULL, rule JSON, version INT) ENGINE=InnoDB',
             'CREATE TABLE sgi_activities (id BIGINT PRIMARY KEY, occurrence_key CHAR(64), plan_reference VARCHAR(120), starts_on DATE, ends_on DATE, `precision` VARCHAR(16), original_quantity INT) ENGINE=InnoDB',
-            'CREATE TABLE sgi_activity_context (activity_id BIGINT PRIMARY KEY, plan_id BIGINT, scheduled_start DATE, scheduled_end DATE) ENGINE=InnoDB',
+            'CREATE TABLE sgi_activity_context (activity_id BIGINT PRIMARY KEY, plan_id BIGINT, scheduled_start DATE, scheduled_end DATE, snapshot JSON NULL) ENGINE=InnoDB',
             'CREATE TABLE sgi_schedules (id BIGINT PRIMARY KEY, occurrence_key CHAR(64), plan_id BIGINT, expected_start DATE, expected_end DATE, `precision` VARCHAR(16), scheduled_on DATE, quantity INT) ENGINE=InnoDB',
-            'CREATE TABLE sgi_executions (id BIGINT PRIMARY KEY, schedule_id BIGINT, executed_on DATE, quantity INT) ENGINE=InnoDB',
+            'CREATE TABLE sgi_executions (id BIGINT PRIMARY KEY, schedule_id BIGINT, executed_on DATE, quantity INT, reversed_at TIMESTAMP NULL) ENGINE=InnoDB',
+            'CREATE TABLE sgi_cycle_origins (schedule_id BIGINT PRIMARY KEY, origin_execution_id BIGINT NULL) ENGINE=InnoDB',
+            'CREATE TABLE sgi_execution_reversals (id BIGINT PRIMARY KEY, execution_id BIGINT, reversed_on DATE) ENGINE=InnoDB',
             'CREATE TABLE sgi_quantity_events (id BIGINT PRIMARY KEY, activity_id BIGINT, sequence INT, request_id VARCHAR(100), type VARCHAR(16), quantity INT NULL, target_id VARCHAR(100) NULL, dependencies JSON, reason TEXT) ENGINE=InnoDB',
         ] as $sql) $db->statement($sql);
         $db->table('usuarios_sistema')->insert([['id'=>1,'estado'=>1,'rol'=>'superadmin'],['id'=>2,'estado'=>0,'rol'=>'superadmin'],['id'=>3,'estado'=>1,'rol'=>'admin']]);

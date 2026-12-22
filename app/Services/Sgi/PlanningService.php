@@ -3,6 +3,7 @@
 namespace App\Services\Sgi;
 
 use App\Infrastructure\Sgi\ActivityStore;
+use App\Infrastructure\Sgi\IndividualCycleStore;
 use App\Security\Sgi\SgiAccess;
 use DomainException;
 use Illuminate\Contracts\Auth\Guard;
@@ -143,7 +144,8 @@ final class PlanningService
                 'quantity'=>(int)$v['quantity'],'anchor'=>$v['anchor'],'until'=>$v['until'] ?? null,
                 'rule'=>json_encode($rule, JSON_THROW_ON_ERROR),'document_policy'=>$v['document_policy'],
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
-            if ($old && $this->db->table('sgi_activity_context')->where('plan_id',$old->id)->exists()) {
+            if ($old && ($this->db->table('sgi_activity_context')->where('plan_id',$old->id)->exists()
+                || $this->db->table('sgi_schedules')->where('plan_id',$old->id)->exists())) {
                 foreach (['element_id','anchor','rule'] as $field) {
                     if ((string)$old->$field !== (string)$values[$field]) {
                         throw new DomainException('Un plan confirmado conserva elemento, anclaje y frecuencia. Cree otro plan o desactive el anterior.');
@@ -160,13 +162,22 @@ final class PlanningService
     public function propose(Guard $guard, int $year): string
     {
         if ($year < 1900 || $year > 2199) throw new DomainException('Año fuera del rango técnico 1900–2199.');
-        return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($year) {
+        return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($guard, $year) {
             $rows=[];
             foreach ($this->db->table('sgi_plans')->where('active',1)->orderBy('id')->get() as $plan) {
                 $element=$this->elementsQuery()->where('e.id',$plan->element_id)->where('e.active',1)->first();
                 if (!$element || $plan->anchor > "$year-12-31" || ($plan->until && $plan->until < "$year-01-01")) continue;
-                $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,"$year-01-01","$year-12-31",
-                    json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
+                if ($element->mode==='individual' && (int)$element->quantity===1 && (int)$plan->quantity===1) {
+                    $today=now('America/Bogota')->format('Y-m-d');
+                    $cycle=(new CycleReconciliation($this->db,$this->access))->inspect($guard,(int)$plan->id,"$year-12-31",$today);
+                    if ($cycle['cycle']['status']!=='ready') {
+                        throw new DomainException('El plan '.$plan->id.' requiere revisión de su ciclo antes de generar propuestas.');
+                    }
+                    $windows=array_values(array_filter($cycle['cycle']['proposed'],fn ($window) => $window['start'] >= "$year-01-01"));
+                } else {
+                    $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,"$year-01-01","$year-12-31",
+                        json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
+                }
                 $existing=[];
                 foreach (array_chunk(array_column($windows,'key'),1000) as $keys) {
                     foreach ($this->db->table('sgi_activities')->whereIn('occurrence_key',$keys)->pluck('occurrence_key') as $key) $existing[$key]=true;
@@ -270,7 +281,7 @@ final class PlanningService
     public function upcoming(Guard $guard, string $today, string $search = ''): array
     {
         $until=\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d');
-        return $this->access->authorized($guard,'sgi.read',function () use ($today,$until,$search) {
+        return $this->access->authorized($guard,'sgi.read',function () use ($guard,$today,$until,$search) {
             $rows=$this->db->table('sgi_activity_context as c')
                 ->join('sgi_activities as a','a.id','=','c.activity_id')
                 ->join('sgi_plans as p','p.id','=','c.plan_id')
@@ -278,7 +289,7 @@ final class PlanningService
                 ->where('p.active',1)->where('e.active',1)
                 ->where('c.scheduled_start','<=',$until)
                 ->orderBy('c.scheduled_start')->orderBy('a.id')
-                ->select('a.*','c.snapshot','c.scheduled_start','c.scheduled_end','p.version as current_plan_version')->get();
+                ->select('a.*','c.snapshot','c.scheduled_start','c.scheduled_end','p.version as current_plan_version','p.quantity as plan_quantity','e.mode as element_mode','e.quantity as element_quantity')->get();
             $events=$this->db->table('sgi_quantity_events')->whereIn('activity_id',$rows->pluck('id'))
                 ->orderBy('sequence')->get()->groupBy('activity_id');
             $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
@@ -287,6 +298,7 @@ final class PlanningService
             $known=array_fill_keys($this->db->table('sgi_activities')->pluck('occurrence_key')->all(),true);
             $scheduled=array_fill_keys($this->db->table('sgi_schedules')->pluck('occurrence_key')->all(),true);
             foreach ($rows as $row) {
+                if ($row->element_mode==='individual' && (int)$row->element_quantity===1 && (int)$row->plan_quantity===1) continue;
                 if (isset($scheduled[$row->occurrence_key])) continue;
                 $snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
                 if (!in_array($snapshot['plan']['intervention'],['Inspección','M Preventivo','Mantenimiento preventivo','Mantenimiento de la ubicación'],true)) continue;
@@ -308,6 +320,28 @@ final class PlanningService
                 if (!$element || !$plan->anchor || $plan->anchor>$until ||
                     !in_array($plan->intervention,['Inspección','M Preventivo','Mantenimiento preventivo','Mantenimiento de la ubicación'],true)) continue;
                 if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',[$element->name,$element->code ?? '',$element->area_process ?? '',$element->location ?? '']),'UTF-8'),$needle)) continue;
+                if ($element->mode==='individual' && (int)$element->quantity===1 && (int)$plan->quantity===1) {
+                    $inspection=(new CycleReconciliation($this->db,$this->access))->inspect($guard,(int)$plan->id,$until,$today);
+                    if ($inspection['cycle']['status']!=='ready') continue;
+                    $windows=array_merge($inspection['cycle']['pending'],$inspection['cycle']['proposed']);
+                    foreach ($windows as $window) {
+                        if (isset($scheduled[$window['key']]) || $window['start']>$until) continue;
+                        $existing=$rows->firstWhere('occurrence_key',$window['key']);
+                        if ($existing) {
+                            $existing->snapshot=json_decode($existing->snapshot,true,512,JSON_THROW_ON_ERROR);
+                            $existing->totals=(new ActivityQuantities(1))->totals();
+                            $existing->overdue=$existing->scheduled_end<$today;
+                            $existing->cycle_window=$window;
+                            $result[]=$existing;
+                        } elseif (!isset($known[$window['key']])) {
+                            $result[]=(object)['id'=>null,'occurrence_key'=>$window['key'],
+                                'scheduled_start'=>$window['start'],'scheduled_end'=>$window['end'],
+                                'snapshot'=>['element'=>(array)$element,'plan'=>(array)$plan],
+                                'totals'=>(new ActivityQuantities(1))->totals(),'overdue'=>$window['end']<$today,'cycle_window'=>$window];
+                        }
+                    }
+                    continue;
+                }
                 $windows=(new ActivityGenerator())->generate('sgi-plan:'.$plan->id,$plan->anchor,$plan->anchor,$until,
                     json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR),$plan->until,afterAnchor:true);
                 foreach ($windows as $window) {
@@ -337,12 +371,18 @@ final class PlanningService
             if (!$row) throw new DomainException('La actividad ya no está disponible. Actualice el listado.');
             $plan=$this->db->table('sgi_plans')->where('id',$row->snapshot['plan']['id'])->first();
             if (!$plan || (int)$plan->version!==$version) throw new DomainException('El plan cambió. Actualice el listado.');
+            if (isset($row->cycle_window)) $row->snapshot['cycle_window']=$row->cycle_window;
             $values=['occurrence_key'=>$key,'plan_id'=>$plan->id,'plan_version'=>$version,
                 'expected_start'=>$row->scheduled_start,'expected_end'=>$row->scheduled_end,
                 'scheduled_on'=>$date,'quantity'=>$row->totals['pending'],
                 'snapshot'=>json_encode($row->snapshot,JSON_THROW_ON_ERROR),'actor_reference'=>$actor,'created_at'=>now()];
-            $values['precision']=$row->scheduled_start===$row->scheduled_end ? 'date' : 'period';
+            $values['precision']=$row->cycle_window['precision'] ?? ($row->scheduled_start===$row->scheduled_end ? 'date' : 'period');
             $id=$this->db->table('sgi_schedules')->insertGetId($values);
+            if (isset($row->cycle_window)) {
+                $origin=$row->cycle_window['origin_execution_id'] ?? null;
+                if ($origin!==null && !preg_match('/^execution:([1-9][0-9]*)$/D',$origin,$matches)) throw new DomainException('Procedencia de ciclo inválida.');
+                (new IndividualCycleStore($this->db))->setOrigin((int)$id,$origin===null ? null : (int)$matches[1]);
+            }
             $this->audit('activity.scheduled',(string)$id,$actor,null,$values,'Programación de actividad');
             return $id;
         });
@@ -351,12 +391,40 @@ final class PlanningService
     public function programmed(Guard $guard, string $search): array
     {
         return $this->access->authorized($guard,'sgi.read',function () use ($search) {
-            $rows=$this->db->table('sgi_schedules')->whereNotIn('id',$this->db->table('sgi_executions')->select('schedule_id'))->orderBy('scheduled_on')->orderBy('id')->get();
+            $rows=$this->db->table('sgi_schedules as s')
+                ->leftJoin('sgi_cycle_origins as o','o.schedule_id','=','s.id')
+                ->leftJoin('sgi_executions as origin','origin.id','=','o.origin_execution_id')
+                ->whereNotIn('s.id',$this->db->table('sgi_executions')->whereNull('reversed_at')->select('schedule_id'))
+                ->orderBy('s.scheduled_on')->orderBy('s.id')
+                ->select('s.*','origin.reversed_at as origin_reversed_at')->get();
             $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
             foreach ($rows as $row) {
                 $row->snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
                 if ($needle!=='' && !str_contains(mb_strtolower(implode(' ',array_intersect_key($row->snapshot['element'],array_flip(['name','code','area_process','location']))),'UTF-8'),$needle)) continue;
                 $result[]=$row;
+            }
+            return $result;
+        });
+    }
+
+    /** Read-only list of individual plans whose history needs review. */
+    public function cyclesRequiringReview(Guard $guard, string $today): array
+    {
+        ActivityGenerator::date($today);
+        $until=\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d');
+        return $this->access->authorized($guard,'sgi.read',function () use ($guard,$today,$until) {
+            $plans=$this->db->table('sgi_plans as p')->join('sgi_elements as e','e.id','=','p.element_id')
+                ->where('p.active',1)->where('e.active',1)->where('e.mode','individual')
+                ->where('e.quantity',1)->where('p.quantity',1)
+                ->orderBy('e.name')->orderBy('p.id')->get(['p.id','p.intervention','e.name','e.code']);
+            $result=[];
+            foreach ($plans as $plan) {
+                $inspection=(new CycleReconciliation($this->db,$this->access))->inspect($guard,(int)$plan->id,$until,$today);
+                if ($inspection['cycle']['status']==='ready') continue;
+                $result[]=['plan_id'=>(int)$plan->id,'name'=>$plan->name,'code'=>$plan->code,
+                    'intervention'=>$plan->intervention,'status'=>$inspection['cycle']['status'],
+                    'issues'=>$inspection['issues'],'conflicts'=>$inspection['cycle']['conflicts'],
+                    'missing_fields'=>$inspection['cycle']['missing_fields']];
             }
             return $result;
         });
@@ -379,9 +447,32 @@ final class PlanningService
                 // A retried database transaction must not leave its previous new file behind.
                 if ($path!==null) { \Illuminate\Support\Facades\Storage::disk('local')->delete($path);$path=null; }
                 $schedule=$this->db->table('sgi_schedules')->where('id',$v['schedule_id'])->lockForUpdate()->first();
-                if (!$schedule || $this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->exists()) throw new DomainException('La actividad no está disponible o ya fue ejecutada.');
+                if (!$schedule || $this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->whereNull('reversed_at')->exists()) throw new DomainException('La actividad no está disponible o ya fue ejecutada.');
                 $snapshot=json_decode($schedule->snapshot,true,512,JSON_THROW_ON_ERROR);
                 $store=new ActivityStore($this->db);
+                if (isset($snapshot['cycle_window'])) {
+                    $window=$snapshot['cycle_window'];
+                    if (($window['key'] ?? null)!==$schedule->occurrence_key || ($window['plan_id'] ?? null)!=='sgi-plan:'.$schedule->plan_id) {
+                        throw new DomainException('La ventana de ciclo no coincide con la programación.');
+                    }
+                    if ($pdf) {
+                        $path='sgi/constancias/'.Str::uuid().'.pdf';
+                        if (!\Illuminate\Support\Facades\Storage::disk('local')->putFileAs(dirname($path),$pdf,basename($path))) throw new \RuntimeException('No fue posible guardar el PDF.');
+                    }
+                    return (new IndividualCycleStore($this->db))->execute((int)$schedule->id,$v['fecha_ejecucion'],$v['performed_by'],
+                        $v['observaciones'] ?? null,$path,$actor,function ($executionId) use ($store,$window,$schedule,$actor,$v,$path) {
+                            $activity=$this->db->table('sgi_activities')->where('occurrence_key',$schedule->occurrence_key)->lockForUpdate()->first();
+                            if ($activity && ($activity->plan_reference!=='sgi-plan:'.$schedule->plan_id || (int)$activity->original_quantity!==1
+                                || $activity->starts_on!==$window['start'] || $activity->ends_on!==$window['end'] || $activity->precision!==$window['precision'])) {
+                                throw new DomainException('La actividad guardada no coincide con el ciclo.');
+                            }
+                            $activityId=$activity ? (int)$activity->id : $store->create('sgi-plan:'.$schedule->plan_id,$window,1);
+                            $store->append($activityId,$activity ? (int)$activity->version : 0,'execution:'.$executionId,'execute',1,'Cumplimiento de actividad programada',$actor);
+                            $this->audit('activity.executed',(string)$executionId,$actor,null,['schedule_id'=>$schedule->id,'executed_on'=>$v['fecha_ejecucion'],
+                                'performed_by'=>trim($v['performed_by']),'observations'=>$v['observaciones'] ?? null,'evidence_path'=>$path,'quantity'=>1,'actor_reference'=>$actor],
+                                'Cumplimiento de actividad programada');
+                        });
+                }
                 $activity=$this->db->table('sgi_activities')->where('occurrence_key',$schedule->occurrence_key)->first();
                 if (!$activity) {
                     $plan=$snapshot['plan'];
@@ -409,11 +500,39 @@ final class PlanningService
         }
     }
 
+    public function reverseExecution(Guard $guard, int $id, string $reason): void
+    {
+        Validator::make(['reason'=>$reason],['reason'=>['required','string','max:1000']])->validate();
+        $this->access->authorized($guard,'sgi.reverse',function ($actor) use ($id,$reason) {
+            $execution=$this->db->table('sgi_executions as x')->join('sgi_schedules as s','s.id','=','x.schedule_id')
+                ->join('sgi_plans as p','p.id','=','s.plan_id')->join('sgi_elements as e','e.id','=','p.element_id')
+                ->where('x.id',$id)->select('x.*','s.snapshot','s.occurrence_key','s.plan_id','e.mode','e.quantity as element_quantity','p.quantity as plan_quantity')->first();
+            if (!$execution || $execution->mode!=='individual' || (int)$execution->element_quantity!==1 || (int)$execution->plan_quantity!==1
+                || !isset(json_decode($execution->snapshot,true,512,JSON_THROW_ON_ERROR)['cycle_window'])) {
+                throw new DomainException('La ejecución requiere conciliación antes de revertirse.');
+            }
+            (new IndividualCycleStore($this->db))->reverse($id,now('America/Bogota')->format('Y-m-d'),$reason,$actor,
+                function ($locked) use ($execution,$reason,$actor,$id) {
+                    $unknown=$this->db->table('sgi_schedules as s')->where('s.plan_id',$execution->plan_id)
+                        ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('sgi_cycle_origins as o')->whereColumn('o.schedule_id','s.id'))
+                        ->lockForUpdate()->first();
+                    if ($unknown) throw new DomainException('El plan contiene programaciones cuya procedencia requiere conciliación.');
+                    $activity=$this->db->table('sgi_activities')->where('occurrence_key',$execution->occurrence_key)->lockForUpdate()->first();
+                    if (!$activity || $activity->plan_reference!=='sgi-plan:'.$execution->plan_id || (int)$activity->original_quantity!==1) throw new DomainException('No se encontró la actividad individual.');
+                    $target=$this->db->table('sgi_quantity_events')->where('activity_id',$activity->id)->where('request_id','execution:'.$id)->where('type','execute')->first();
+                    if (!$target) throw new DomainException('La ejecución requiere conciliación antes de revertirse.');
+                    (new ActivityStore($this->db))->append((int)$activity->id,(int)$activity->version,'reverse-execution:'.$id,'reverse',null,$reason,$actor,[],$target->request_id);
+                    $this->audit('activity.reversed',(string)$id,$actor,null,['execution_id'=>$id],$reason);
+                });
+        });
+    }
+
     public function executed(Guard $guard, string $search): array
     {
         return $this->access->authorized($guard,'sgi.read',function () use ($search) {
             $rows=$this->db->table('sgi_executions as x')->join('sgi_schedules as s','s.id','=','x.schedule_id')
-                ->orderByDesc('x.executed_on')->orderByDesc('x.id')->select('x.*','s.snapshot','s.scheduled_on')->get();
+                ->leftJoin('sgi_execution_reversals as r','r.execution_id','=','x.id')
+                ->orderByDesc('x.executed_on')->orderByDesc('x.id')->select('x.*','s.snapshot','s.scheduled_on','r.reason as reversal_reason','r.actor_reference as reversal_actor','r.reversed_on')->get();
             $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
             foreach ($rows as $row) {
                 $row->snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);

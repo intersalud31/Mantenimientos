@@ -1,5 +1,9 @@
 # Espacios físicos en SGI
 
+> Antecedente histórico: la modalidad por conjuntos queda sustituida por
+> [ADR 0031](0031-sgi-fechas-individuales.md). Los datos agrupados existentes
+> siguen protegidos y su individualización requiere un procedimiento autorizado.
+
 ## Decisión
 
 Espacios es una vista adicional del inventario SGI. Cada activo conserva su identidad, plan, programación, ejecución y evidencia. `sgi_elements.space_id` vincula el registro a un espacio; el valor nulo significa «Sin espacio asignado». El Cronograma sigue usando los mismos registros y servicios de planificación.

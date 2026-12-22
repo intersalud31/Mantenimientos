@@ -29,6 +29,9 @@
     <h1 class="module-header-title">Resumen de intervenciones</h1>
     <p class="module-header-subtitle">Seguimiento de las intervenciones SGI</p>
 </div></section>
+@if(count($report['reviewPlans']))
+<div class="card panel-card" role="status">Hay {{ count($report['reviewPlans']) }} plan(es) con ciclos pendientes de revisión. Las proyecciones y los indicadores del periodo pueden estar incompletos; los registros históricos se conservan.</div>
+@endif
 <div class="reportes-filter-wrap">
     <x-panel.filter-bar :action="route('sgi.dashboard')" title="Periodo" grid-class="panel-filter-grid--period" submit-label="Consultar">
         <x-slot:fields>

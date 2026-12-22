@@ -76,8 +76,8 @@ final class SpaceService
             for ($i=0;$i<$count;$i++) {
                 $element=array_merge($input,['id'=>null,'version'=>0,'space_id'=>$space?->id,
                     'code'=>array_key_exists('unit_codes',$v) && $v['entry_kind']==='units' ? ($v['unit_codes'][$i] ?? null) : ($input['code'] ?? null),
-                    'mode'=>match($v['entry_kind']) {'units'=>'individual','group'=>'quantity','intervention'=>'space'},
-                    'quantity'=>$v['entry_kind']==='group' ? ($input['quantity'] ?? null) : 1,'active'=>1,
+                    'mode'=>$v['entry_kind']==='units' ? 'individual' : 'space',
+                    'quantity'=>1,'active'=>1,
                     'area_process'=>$space?->name ?? ($input['area_process'] ?? null),'location'=>$space?->site ?? ($input['location'] ?? null)]);
                 if (!empty($v['with_plan'])) {
                     $element=array_merge($element,['plan_id'=>null,'plan_version'=>0,'plan_quantity'=>$element['quantity'],'plan_active'=>1]);

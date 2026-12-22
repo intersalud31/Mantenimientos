@@ -469,6 +469,22 @@ final class CycleEventHistoryTest extends TestCase
         (new CycleEventHistory())->replay('e','p',[$window,$window],[],'2026-01-01');
     }
 
+    public function test_conflicting_keys_do_not_hide_a_second_identity_conflict(): void
+    {
+        $rule=['mode'=>'dates','dates'=>['2026-02-01']];
+        $cycle=new CycleEventHistory();
+        $candidate=$cycle->calculate('e','p','2026-01-01','2026-12-31',$rule,[],[],'2026-01-01')['proposed'][0];
+        $sameKey=$candidate;
+        $sameKey['start']='2026-03-01';
+        $sameKey['end']='2026-03-01';
+        $sameKey['commitment']='scheduled';
+        $other=$this->occurrence('legacy-key','2026-02-01');
+        $result=$cycle->calculate('e','p','2026-01-01','2026-12-31',$rule,[$sameKey,$other],[],'2026-01-01');
+        self::assertTrue($result['requires_review']);
+        self::assertEqualsCanonicalizing([$candidate['key'],'legacy-key'],array_column($result['conflicts'],'key'));
+        self::assertSame([],$result['proposed']);
+    }
+
     private function occurrence(string $key, string $date): array
     {
         return ['key'=>$key,'element_id'=>'e','plan_id'=>'p','start'=>$date,'end'=>$date];

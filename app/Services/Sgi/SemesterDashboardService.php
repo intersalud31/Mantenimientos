@@ -17,7 +17,7 @@ final class SemesterDashboardService
         if ($year < 1900 || $year > 2199 || !in_array($semester, [0, 1, 2], true)) {
             throw new \InvalidArgumentException('Periodo SGI no valido.');
         }
-        return $this->access->authorized($guard, 'sgi.read', function () use ($year, $semester) {
+        return $this->access->authorized($guard, 'sgi.read', function () use ($guard, $year, $semester) {
             $from = sprintf('%04d-%02d-01', $year, $semester === 2 ? 7 : 1);
             $until = "$year-".($semester === 1 ? '06-30' : '12-31');
             $elements = $this->db->table('sgi_elements')->get()->keyBy('id');
@@ -25,17 +25,29 @@ final class SemesterDashboardService
             $activities = $this->db->table('sgi_activities')->get()->keyBy('occurrence_key');
             $contexts = $this->db->table('sgi_activity_context')->get()->keyBy('activity_id');
             $schedules = $this->db->table('sgi_schedules')->get()->keyBy('occurrence_key');
-            $executions = $this->db->table('sgi_executions')->get()->keyBy('schedule_id');
+            $executions = $this->db->table('sgi_executions')->whereNull('reversed_at')->get()->keyBy('schedule_id');
             $events = $this->db->table('sgi_quantity_events')->orderBy('sequence')->get()->groupBy('activity_id');
             $occurrences = [];
             $plannedElements = [];
+            $reviewPlans = [];
             foreach ($plans as $plan) {
                 $element = $elements[$plan->element_id] ?? null;
                 if (!$plan->active || !$element?->active) continue;
                 $plannedElements[(int) $element->id] = true;
                 if (!$plan->anchor || $plan->anchor > $until || ($plan->until && $plan->until < $from)) continue;
-                $windows = (new ActivityGenerator())->generate('sgi-plan:'.$plan->id, $plan->anchor, $from, $until,
-                    json_decode($plan->rule, true, 512, JSON_THROW_ON_ERROR), $plan->until, afterAnchor: true);
+                if ($element->mode === 'individual' && (int) $element->quantity === 1 && (int) $plan->quantity === 1) {
+                    $cycle = (new CycleReconciliation($this->db, $this->access))->inspect(
+                        $guard, (int) $plan->id, $until, now('America/Bogota')->format('Y-m-d')
+                    );
+                    if ($cycle['cycle']['status'] !== 'ready') {
+                        $reviewPlans[(int) $plan->id] = (int) $element->id;
+                        continue;
+                    }
+                    $windows = $cycle['cycle']['proposed'];
+                } else {
+                    $windows = (new ActivityGenerator())->generate('sgi-plan:'.$plan->id, $plan->anchor, $from, $until,
+                        json_decode($plan->rule, true, 512, JSON_THROW_ON_ERROR), $plan->until, afterAnchor: true);
+                }
                 foreach ($windows as $window) {
                     // Persisted snapshots and adjusted dates must win, including moves out of this period.
                     if (isset($activities[$window['key']]) || isset($schedules[$window['key']])) continue;
@@ -91,7 +103,7 @@ final class SemesterDashboardService
             foreach ($elements as $element) {
                 if (!$element->active) continue;
                 if (!isset($plannedElements[(int) $element->id])) { $totals['without_plan']++; continue; }
-                if (!isset($requiredElements[(int) $element->id])) $notRequired[] = $element;
+                if (!isset($requiredElements[(int) $element->id]) && !in_array((int) $element->id, $reviewPlans, true)) $notRequired[] = $element;
             }
             $totals['not_required'] = count($notRequired);
             $recent = [];
@@ -109,7 +121,7 @@ final class SemesterDashboardService
             usort($recent, static fn ($a, $b) => [$b['date'], $b['id'], $b['type']] <=> [$a['date'], $a['id'], $a['type']]);
             return ['year' => $year, 'semester' => $semester, 'from' => $from, 'until' => $until, 'totals' => $totals,
                 'compliance' => $totals['required'] > 0 ? (int) round(100 * $totals['executed'] / $totals['required']) : 0,
-                'rows' => $rows, 'notRequired' => $notRequired, 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
+                'rows' => $rows, 'notRequired' => $notRequired, 'reviewPlans' => array_keys($reviewPlans), 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
                 'recent' => array_slice($recent, 0, 10)];
         });
     }

@@ -21,7 +21,7 @@ final class DashboardService
             // Reuse operational lists so recurrence, snapshots and quantity events keep their existing semantics.
             $upcoming = $this->planning->upcoming($guard, $today);
             $programmed = $this->planning->programmed($guard, '');
-            $executed = $this->planning->executed($guard, '');
+            $executed = array_values(array_filter($this->planning->executed($guard, ''), fn ($execution) => $execution->reversed_at === null));
             $byPlan = static function (array $activities): array {
                 $counts = [];
                 foreach ($activities as $activity) {

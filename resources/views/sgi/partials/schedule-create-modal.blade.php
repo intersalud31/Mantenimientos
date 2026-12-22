@@ -12,7 +12,6 @@
 <label>Área / proceso<input name="area_process" maxlength="160"></label>
 <label>Ubicación / modalidad<input name="location" maxlength="200"></label>
 <label data-create-count-label>Cantidad de equipos<input type="number" name="unit_count" value="1" min="1" max="100" required></label>
-<label data-create-group hidden>Cantidad del conjunto<input type="number" name="quantity" min="1" max="1000000" value="1" disabled></label>
 </div>
 <details><summary>Códigos de activo (opcionales)</summary><p class="mini">Puedes dejarlos vacíos y asignarlos posteriormente. Cada equipo tendrá su identificador SGI.</p><div class="sgi-grid" data-unit-codes></div></details>
 <label>Observaciones<textarea name="location_observations" maxlength="16000"></textarea></label>

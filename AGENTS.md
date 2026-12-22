@@ -40,6 +40,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 
 - Controllers coordinan solicitudes; la logica de negocio pertenece a Services.
 - SGI: el alta y la edicion de activos, actividades de ubicacion y planes se realizan desde Cronograma; Inventario por ubicacion conserva consultas, historiales y traslados.
+- SGI: cada equipo o activo debe tener identidad, observaciones y ciclo de fechas independientes por plan. Retirar progresivamente los flujos de conjuntos y planes por cantidad, sin eliminar ni alterar historicos. El alta de varias unidades debe crear unidades independientes; no individualizar datos existentes automaticamente. La decision y sus pendientes estan en `docs/adr/0031-sgi-fechas-individuales.md`.
 - Las consultas y escrituras sobre el esquema legacy pertenecen a `app/Services/Legacy`.
 - Blade no debe contener consultas ni calculos de negocio.
 - Compatibilidad actual de autenticacion: `usuarios_sistema`, `password_hash`, `estado`, `rol`, sesion `usuario_autenticado`, `legacy.auth` y `can:access-panel`. Preserva sus contratos salvo cambio expresamente autorizado; la obligacion permanente es proteger identidad, sesiones y autorizacion, no perpetuar mecanismos vulnerables. Conserva CSRF.
