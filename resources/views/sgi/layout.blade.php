@@ -51,6 +51,10 @@
         body.sgi .sgi-execution-table td:nth-child(8) {min-width:9rem}
         body.sgi .sgi-execution-table td:last-child {min-width:5rem;white-space:nowrap}
         body.sgi .sgi-asset-search .users-toolbar {align-items:center;margin-bottom:16px}
+        body.sgi .sgi-upcoming-filters {display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+        body.sgi .sgi-upcoming-filters > .panel-live-search {flex:1 1 300px;min-width:0}
+        body.sgi .sgi-upcoming-month {display:flex;align-items:end;gap:8px}
+        body.sgi .sgi-upcoming-month .sgi-month-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
         body.sgi .sgi-asset-search .panel-live-search-field {gap:0}
         body.sgi .sgi-asset-search .panel-live-search-field > span {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
         @media(max-width:640px){body.sgi .card{padding:16px;border-radius:18px}}
@@ -138,6 +142,12 @@ document.addEventListener('click',event=>{
     const change=event.target.closest('[data-name-change]');
     if(change) {const input=change.closest('.sgi-name-field').querySelector('[data-name-suggestions]');input.readOnly=false;input.value='';change.hidden=true;input.focus();}
     document.querySelectorAll('[data-name-options]').forEach(list=>{if(!list.parentElement.contains(event.target)) {list.hidden=true;list.parentElement.querySelector('[data-name-suggestions]').setAttribute('aria-expanded','false');}});
+});
+document.addEventListener('submit',event=>{
+    if (!event.target.closest('[data-sgi-month-filter]')) return;
+    const query=document.querySelector('[data-panel-live-search-input]');
+    const field=event.target.querySelector('input[name="q"]');
+    if (query && field) field.value=query.value;
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape' && event.target.matches('[data-name-suggestions]')) {const list=event.target.closest('.sgi-name-field').querySelector('[data-name-options]');if(!list.hidden){event.stopPropagation();list.hidden=true;event.target.setAttribute('aria-expanded','false');}}});
 document.querySelectorAll('[data-space-entry-kind]').forEach(field => field.dispatchEvent(new Event('change', {bubbles:true})));
@@ -255,7 +265,7 @@ modal.querySelectorAll('[data-schedule-create-close]').forEach(b=>b.addEventList
 modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}if(e.key==='Tab'){const items=[...panel.querySelectorAll('button,input,select')].filter(x=>!x.disabled && x.type!=='hidden' && x.getClientRects().length);const first=items[0],last=items[items.length-1];if(e.shiftKey && (document.activeElement===first || document.activeElement===panel)){e.preventDefault();last.focus();}else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();}}});
 const values=[];
 const update=()=>{codes.querySelectorAll('input').forEach((input,i)=>values[i]=input.value);const units=kind.value==='units';form.querySelector('[data-create-count-label]').hidden=!units;if(!units)count.value='1';codes.replaceChildren();if(units){for(let i=0;i<Math.min(100,Math.max(1,Number(count.value)||1));i++){const label=document.createElement('label');label.textContent='Código de activo '+(i+1)+' (opcional)';const input=document.createElement('input');input.name='unit_codes['+i+']';input.maxLength=100;input.value=values[i]||'';label.append(input);codes.append(label);}}};
-const updateType=()=>{update();const location=kind.value==='intervention';const type=form.querySelector('[data-intervention-type]');type.hidden=location;type.querySelector('select').disabled=location;const details=codes.closest('details');details.hidden=kind.value!=='units';form.querySelector('[name="space_id"]').required=location;};
+const updateType=()=>{update();const location=kind.value==='intervention';const type=form.querySelector('[data-intervention-type]');type.hidden=location;type.querySelector('select').disabled=location;const reference=form.querySelector('[data-reference-type]');reference.hidden=location;reference.querySelector('select').disabled=location;const anchor=form.querySelector('[name="anchor"]');if(location)anchor.removeAttribute('max');else anchor.max=anchor.dataset.referenceToday;form.querySelector('[data-reference-label]').textContent=location?'Primera fecha prevista':'Fecha de compra o último mantenimiento';const details=codes.closest('details');details.hidden=kind.value!=='units';form.querySelector('[name="space_id"]').required=location;};
 kind.addEventListener('change',updateType);count.addEventListener('input',updateType);updateType();
 }; initializeScheduleCreate(); document.addEventListener('panel:users-updated',initializeScheduleCreate);
 </script>

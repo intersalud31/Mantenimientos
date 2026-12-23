@@ -10,10 +10,45 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 final class DashboardController extends Controller
 {
+    public function detail(Request $request, \App\Services\Sgi\SemesterDashboardService $dashboard, Guard $guard)
+    {
+        $input = $request->validate([
+            'anio'=>['required','integer','between:1900,2199'], 'mes'=>['nullable','integer','between:0,12'],
+            'semestre'=>['nullable','integer','in:0,1,2'], 'page'=>['nullable','integer','min:1','max:100000'],
+            'tipo'=>['required','in:activos,no_exigibles,required,scheduled,on_time,performed,late,executed,programmed,pending,cancelled'],
+        ]);
+        try {
+            $month = array_key_exists('mes', $input) ? (int) $input['mes'] : null;
+            $report = $dashboard->summary($guard, (int) $input['anio'], (int) ($input['semestre'] ?? 0), $month);
+        } catch (\InvalidArgumentException|\OverflowException $error) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['anio'=>'No se puede calcular ese periodo dentro de los límites de generación SGI.']);
+        }
+        $labels = ['activos'=>'Unidades físicas activas', 'no_exigibles'=>'Activos no exigibles', 'required'=>'Intervenciones a realizar',
+            'scheduled'=>'Intervenciones programadas', 'on_time'=>'Cumplidas a tiempo', 'performed'=>'Ejecuciones realizadas',
+            'late'=>'Ejecuciones con retraso', 'executed'=>'Ejecutadas de las previstas', 'programmed'=>'Programadas pendientes',
+            'pending'=>'Pendientes de programar', 'cancelled'=>'Intervenciones canceladas'];
+        $type = $input['tipo'];
+        if (in_array($type, ['activos','no_exigibles'], true)) {
+            $elements = $type === 'activos' ? $report['elements'] : $report['notRequired'];
+            $items = array_map(static fn ($element) => ['snapshot'=>['element'=>(array) $element, 'plan'=>[]],
+                'end'=>null, 'scheduled_on'=>null, 'executed_on'=>null, 'quantity'=>$type === 'activos' ? (int) $element->quantity : 1], $elements);
+        } else {
+            $items = $report['indicatorDetails'][$type];
+        }
+        usort($items, static fn ($a,$b) => [$a['end'] ?? '', $a['snapshot']['element']['name'] ?? '', $a['key'] ?? '']
+            <=> [$b['end'] ?? '', $b['snapshot']['element']['name'] ?? '', $b['key'] ?? '']);
+        $totalQuantity = array_sum(array_column($items, 'quantity'));
+        $page = (int) ($input['page'] ?? 1);
+        $rows = new LengthAwarePaginator(array_slice($items, ($page-1)*20, 20), count($items), 20, $page,
+            ['path'=>route('sgi.dashboard.detail'), 'query'=>$request->query()]);
+        return view('sgi.dashboard-detail', ['report'=>$report, 'rows'=>$rows, 'type'=>$type,
+            'title'=>$labels[$type], 'totalQuantity'=>$totalQuantity]);
+    }
+
     public function __invoke(Request $request, DashboardService $dashboard, \App\Services\Sgi\SemesterDashboardService $semesterDashboard, Guard $guard)
     {
         $input = $request->validate([
-            'anio'=>['nullable','integer','between:1900,2199'], 'semestre'=>['nullable','integer','in:0,1,2'],
+            'anio'=>['nullable','integer','between:1900,2199'], 'semestre'=>['nullable','integer','in:0,1,2'], 'mes'=>['nullable','integer','between:0,12'],
             'detalle'=>['nullable','in:activos,no_exigibles,todos,ejecutados,programados,pendientes'],
             'detalle_page'=>['nullable','integer','min:1','max:100000'],
             'estado'=>['nullable','in:todos,sin_programar,programados,ejecutados'],
@@ -24,7 +59,8 @@ final class DashboardController extends Controller
         $data = $dashboard->overview($guard, now('America/Bogota')->format('Y-m-d'), $status, $search);
         $today = now('America/Bogota');
         try {
-            $report = $semesterDashboard->summary($guard, (int) ($input['anio'] ?? $today->year), (int) ($input['semestre'] ?? ($today->month <= 6 ? 1 : 2)));
+            $month = array_key_exists('mes', $input) ? (int) $input['mes'] : (array_key_exists('semestre', $input) ? null : $today->month);
+            $report = $semesterDashboard->summary($guard, (int) ($input['anio'] ?? $today->year), (int) ($input['semestre'] ?? 0), $month);
         } catch (\InvalidArgumentException|\OverflowException $error) {
             throw \Illuminate\Validation\ValidationException::withMessages(['anio'=>'No se puede calcular ese periodo dentro de los límites de generación SGI. Selecciona un periodo más cercano.']);
         }

@@ -129,7 +129,9 @@ final class CycleReconciliation
                 && (($unknown->isNotEmpty() && !$legacyRoot) || $unknownConfirmed)) {
                 $issues[]=['code'=>'commitment_provenance_unavailable'];
             }
-            $result=(new CycleEventHistory())->calculate((string)$plan->element_id,$reference,$plan->anchor,$until,$rule,array_values($occurrences),$history,$asOf,null,$plan->until);
+            $referenceType=$plan->initial_reference_type ?? null;
+            $result=(new CycleEventHistory())->calculate((string)$plan->element_id,$reference,$plan->anchor,$until,$rule,array_values($occurrences),$history,$asOf,
+                $referenceType==='purchase' ? $plan->anchor : null,$plan->until,$referenceType==='maintenance' ? $plan->anchor : null);
             if ($issues!==[]) {
                 $result['status']='requires_review';
                 $result['requires_review']=true;

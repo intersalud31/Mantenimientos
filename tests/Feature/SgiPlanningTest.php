@@ -44,7 +44,7 @@ final class SgiPlanningTest extends TestCase
         $space=$this->newSpace('Sala alta nueva');
         $input=['scope'=>'schedule-create','request_id'=>(string)\Illuminate\Support\Str::uuid(),
             'space_id'=>$space,'entry_kind'=>'units','unit_count'=>3,'unit_codes'=>['AC-1','','AC-3'],
-            'name'=>'Aire acondicionado','intervention'=>'M Preventivo','frequency'=>'quarterly',
+            'name'=>'Aire acondicionado','intervention'=>'M Preventivo','frequency'=>'quarterly','initial_reference_type'=>'purchase',
             'anchor'=>'2026-12-01','document_policy'=>'optional'];
         $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors()->assertRedirect(route('sgi.index'));
         $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
@@ -54,8 +54,8 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(['AC-1',null,'AC-3'],DB::table('sgi_elements')->orderBy('id')->pluck('code')->all());
         $rows=$this->service()->upcoming(Auth::guard(),'2026-12-01');
         self::assertCount(3,$rows);
-        self::assertSame('2026-12-01',$rows[0]->scheduled_start);
-        self::assertSame('2026-12-01',$rows[2]->scheduled_start);
+        self::assertSame('2027-03-01',$rows[0]->scheduled_start);
+        self::assertSame('2027-03-01',$rows[2]->scheduled_start);
         self::assertSame(0,DB::table('sgi_schedules')->count());
         $this->get(route('sgi.index'))->assertOk()->assertSee('data-schedule-create-open',false);
     }
@@ -64,7 +64,7 @@ final class SgiPlanningTest extends TestCase
     {
         $input=['scope'=>'schedule-create','request_id'=>(string)\Illuminate\Support\Str::uuid(),
             'entry_kind'=>'units','unit_count'=>2,'unit_codes'=>['',''],
-            'name'=>'Equipo sin código','intervention'=>'M Preventivo','frequency'=>'monthly',
+            'name'=>'Equipo sin código','intervention'=>'M Preventivo','frequency'=>'monthly','initial_reference_type'=>'purchase',
             'anchor'=>'2026-01-31','document_policy'=>'optional'];
         $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
         self::assertSame(2,DB::table('sgi_elements')->whereNull('code')->count());
@@ -73,6 +73,27 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(2,DB::table('sgi_elements')->count());self::assertSame(2,DB::table('sgi_plans')->count());
         $this->actingAs(User::findOrFail(2));
         $this->post(route('sgi.schedule.save'),$input)->assertForbidden();
+    }
+
+    public function test_schedule_uses_purchase_or_last_maintenance_as_initial_reference(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-23 10:00:00','America/Bogota'));
+        $input=['scope'=>'schedule-create','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'entry_kind'=>'units','unit_count'=>1,'name'=>'Equipo A','intervention'=>'Inspección',
+            'frequency'=>'monthly','anchor'=>'2026-12-01','initial_reference_type'=>'purchase','document_policy'=>'optional',
+            'rule'=>['mode'=>'interval','unit'=>'months','every'=>1,'start_is_first'=>true]];
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['name']='Equipo B';$input['initial_reference_type']='maintenance';
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
+        self::assertSame(['purchase','maintenance'],DB::table('sgi_plans')->orderBy('id')->pluck('initial_reference_type')->all());
+        self::assertSame(['2027-01-01','2027-01-01'],collect($this->service()->upcoming(Auth::guard(),'2026-12-23'))->pluck('scheduled_start')->all());
+        self::assertSame(0,DB::table('sgi_executions')->count());
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();$input['anchor']='2026-12-24';
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasErrors('anchor');
+        unset($input['initial_reference_type']);$input['anchor']='2026-12-01';
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasErrors('initial_reference_type');
+        self::assertSame(2,DB::table('sgi_elements')->count());
+        $this->travelBack();
     }
 
     public function test_first_date_rule_preserves_legacy_and_calendar_behavior(): void
@@ -212,7 +233,7 @@ final class SgiPlanningTest extends TestCase
     {
         $space=$this->newSpace('Sala de conjuntos');
         $input=array_replace($this->spaceInput($space),['scope'=>'schedule-create','space_id'=>$space,
-            'entry_kind'=>'group','unit_count'=>1,'quantity'=>4,'intervention'=>'Inspección',
+            'entry_kind'=>'group','unit_count'=>1,'quantity'=>4,'intervention'=>'Inspección','initial_reference_type'=>'purchase',
             'frequency'=>'monthly','anchor'=>'2026-12-01','document_policy'=>'optional']);
         $this->post(route('sgi.schedule.save'),$input)->assertSessionHasErrors('entry_kind');
         self::assertSame(0,DB::table('sgi_elements')->count());
@@ -610,6 +631,69 @@ final class SgiPlanningTest extends TestCase
         return app(\App\Services\Sgi\SemesterDashboardService::class)->summary(Auth::guard(), $year, $semester);
     }
 
+    public function test_sgi_monthly_indicators_separate_due_month_and_actual_execution(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-02-20 10:00:00','America/Bogota'));
+        $service=$this->service();
+        for ($i=1; $i<=5; $i++) {
+            $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1,'name'=>'Indicador '.$i]));
+            $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-01-01',
+                'rule'=>['mode'=>'dates','dates'=>[$i===5 ? '2026-02-20' : '2026-01-15']]]));
+        }
+        $rows=collect($service->upcoming(Auth::guard(),'2026-02-20'))->keyBy(fn ($row)=>$row->snapshot['element']['name']);
+        $executions=[];
+        foreach ([1=>'2026-01-15',2=>'2026-02-02',5=>'2026-02-19'] as $i=>$date) {
+            $row=$rows['Indicador '.$i];
+            $schedule=$service->program(Auth::guard(),$row->occurrence_key,1,'2026-02-02');
+            $executions[$i]=$service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>$date,'performed_by'=>'Prueba']);
+        }
+        $beforeAudit=DB::table('sgi_planning_audit')->count();
+        $report=app(\App\Services\Sgi\SemesterDashboardService::class);
+        $january=$report->summary(Auth::guard(),2026,0,1)['indicators'];
+        self::assertSame([4,2,1,1,0,50,25],array_values(array_intersect_key($january,array_flip(['required','scheduled','on_time','performed','late','scheduling_rate','compliance_rate']))));
+        $february=$report->summary(Auth::guard(),2026,0,2)['indicators'];
+        self::assertSame(1,$february['required']);
+        self::assertSame(1,$february['on_time']);
+        self::assertSame(2,$february['performed']);
+        self::assertSame(1,$february['late']);
+        $annual=$report->summary(Auth::guard(),2026,0,0);
+        self::assertSame(5,$annual['indicators']['required']);
+        self::assertSame(3,$annual['indicators']['scheduled']);
+        self::assertSame(2,$annual['indicators']['on_time']);
+        self::assertSame(3,$annual['indicators']['performed']);
+        self::assertSame(40,$annual['indicators']['compliance_rate']);
+        self::assertCount(12,$annual['monthly']);
+        $annualPage=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>0]))->assertOk()->assertSee('Cumplimiento a tiempo')->assertSee('40%')->assertSee('Detalle por mes');
+        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ejecutadas de las previstas');
+        foreach (['activos','no_exigibles','required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'] as $type) {
+            $annualPage->assertSee('href="'.e(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>$type])).'"',false);
+        }
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>'performed']))->assertOk()->assertViewHas('totalQuantity',3);
+        $this->get(route('sgi.dashboard'))->assertOk()->assertViewHas('report',fn ($value)=>$value['month']===2 && $value['indicators']['performed']===2);
+        foreach (['activos'=>5,'no_exigibles'=>4,'required'=>1,'scheduled'=>1,'on_time'=>1,'performed'=>2,'late'=>1,
+            'executed'=>1,'programmed'=>0,'pending'=>0,'cancelled'=>0] as $type=>$quantity) {
+            $response=$this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>$type]))->assertOk()
+                ->assertViewHas('totalQuantity',$quantity)->assertSee('Volver al resumen');
+            if ($type==='late') $response->assertSee('Indicador 2')->assertSee('15/01/2026')->assertSee('02/02/2026')->assertDontSee('Indicador 5');
+        }
+        $this->getJson(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'invalido']))->assertUnprocessable();
+        $this->getJson(route('sgi.dashboard',['mes'=>13]))->assertUnprocessable();
+        self::assertSame($beforeAudit,DB::table('sgi_planning_audit')->count());
+        $service->reverseExecution(Auth::guard(),$executions[2],'Correccion de prueba');
+        $reversed=$report->summary(Auth::guard(),2026,0,2)['indicators'];
+        self::assertSame(1,$reversed['performed']);
+        self::assertSame(0,$reversed['late']);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertOk()->assertViewHas('totalQuantity',0);
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertForbidden();
+        $this->actingAs(User::findOrFail(1));
+        DB::table('usuarios_sistema')->where('id',1)->update(['estado'=>0]);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertForbidden();
+        Auth::logout();
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertRedirect(route('login.form'));
+        $this->travelBack();
+    }
+
     public function test_annual_dashboard_includes_both_semesters(): void
     {
         $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['quantity'=>1,'mode'=>'individual']));
@@ -625,6 +709,31 @@ final class SgiPlanningTest extends TestCase
         $period=app(\App\Services\SemestreService::class)->desdeRequest(\Illuminate\Http\Request::create('/panel/reportes','GET',['anio'=>2026,'semestre'=>0]));
         self::assertSame('2026-01-01',$period['inicio']);
         self::assertSame('2026-12-31',$period['fin']);
+    }
+
+    public function test_sgi_indicators_handle_year_boundary_and_empty_months(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-20 10:00:00','America/Bogota'));
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'dates','dates'=>['2026-12-31']]]));
+        $row=$service->upcoming(Auth::guard(),'2027-01-20')[0];
+        $schedule=$service->program(Auth::guard(),$row->occurrence_key,1,'2027-01-04');
+        $service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2027-01-04','performed_by'=>'Prueba']);
+        $dashboard=app(\App\Services\Sgi\SemesterDashboardService::class);
+        $december=$dashboard->summary(Auth::guard(),2026,0,12)['indicators'];
+        self::assertSame(1,$december['required']);
+        self::assertSame(0,$december['on_time']);
+        self::assertSame(0,$december['performed']);
+        $january=$dashboard->summary(Auth::guard(),2027,0,1)['indicators'];
+        self::assertSame(0,$january['required']);
+        self::assertNull($january['compliance_rate']);
+        self::assertSame(1,$january['performed']);
+        self::assertSame(1,$january['late']);
+        self::assertSame(1,$dashboard->summary(Auth::guard(),2027,0,0)['indicators']['performed']);
+        $this->get(route('sgi.dashboard',['anio'=>2027,'mes'=>1]))->assertOk()->assertSee('Sin intervenciones previstas');
+        $this->travelBack();
     }
 
     public function test_semester_dashboard_uses_independent_occurrences_and_read_only_totals(): void
@@ -699,6 +808,10 @@ final class SgiPlanningTest extends TestCase
         $report=$this->semesterDashboard();
         self::assertSame(10,$report['totals']['required']);
         self::assertSame(3,$report['totals']['executed']);
+        self::assertSame(3,$report['indicators']['undated']);
+        self::assertSame(0,$report['indicators']['on_time']);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'semestre'=>2,'tipo'=>'executed']))->assertOk()->assertViewHas('totalQuantity',3);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'semestre'=>2,'tipo'=>'cancelled']))->assertOk()->assertViewHas('totalQuantity',2);
         self::assertSame(7,$report['totals']['pending']);
         self::assertSame(2,$report['totals']['cancelled']);
         self::assertSame(30,$report['compliance']);
@@ -1067,6 +1180,56 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(1,$pending->firstWhere('occurrence_key',$second->occurrence_key)->totals['pending']);
         self::assertSame(1,DB::table('sgi_executions')->count());
         self::assertSame(1,DB::table('sgi_quantity_events')->where('type','execute')->count());
+        $this->travelBack();
+    }
+
+    public function test_upcoming_filters_one_month_preserving_individual_dates_and_search(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1,'code'=>'EQ-1']));
+        $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-01-01',
+            'rule'=>['mode'=>'dates','dates'=>['2026-11-30','2026-12-21','2026-12-15','2027-01-15']]]));
+        $before=DB::table('sgi_planning_audit')->count();
+        $this->get(route('sgi.upcoming'))->assertOk()->assertSee('Mes previsto')->assertSee('Noviembre 2026',false)
+            ->assertSee('15/12/2026')->assertSee('21/12/2026')->assertDontSee('30/11/2026')->assertSee('SGI-');
+        $response=$this->get(route('sgi.upcoming',['mes'=>'2027-01','q'=>'EQ-1']))->assertOk()
+            ->assertSee('15/01/2027')->assertDontSee('15/12/2026')->assertSee('name="mes" value="2027-01"',false);
+        $response->assertViewHas('rows',fn ($rows)=>$rows->total()===1);
+        $this->get(route('sgi.upcoming',['mes'=>'2026-11']))->assertOk()->assertSee('30/11/2026')->assertSee('Vencida');
+        $this->get(route('sgi.upcoming',['mes'=>'2027-02']))->assertOk()->assertSee('No hay intervenciones por programar para los filtros');
+        $this->get(route('sgi.upcoming',['mes'=>'todos','q'=>'EQ-1']))->assertOk()
+            ->assertSee('30/11/2026')->assertSee('15/12/2026')->assertSee('15/01/2027')
+            ->assertSee('value="todos" selected',false)->assertDontSee('Diciembre 2026 (')
+            ->assertDontSee('Incluye vencidas y previstas hasta');
+        $this->get(route('sgi.upcoming',['mes'=>'todos','q'=>'sin coincidencias']))->assertOk()
+            ->assertViewHas('rows',fn ($rows)=>$rows->total()===0);
+        $this->get(route('sgi.upcoming',['mes'=>'2027-13']))->assertSessionHasErrors('mes');
+        self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        self::assertSame(0,DB::table('sgi_schedules')->count());
+        $row=collect($service->upcoming(Auth::guard(),'2026-12-14'))->firstWhere('scheduled_end','2026-12-15');
+        $token=\Illuminate\Support\Facades\Crypt::encryptString(json_encode(['key'=>$row->occurrence_key,'version'=>1],JSON_THROW_ON_ERROR));
+        $this->post(route('sgi.program'),['occurrence_token'=>$token,'fecha_programada'=>'2026-12-15','mes'=>'2026-12','q'=>'EQ-1'])
+            ->assertRedirect(route('sgi.upcoming',['mes'=>'2026-12','q'=>'EQ-1']))->assertSessionHasNoErrors();
+        $this->travelBack();
+    }
+
+    public function test_upcoming_paginates_within_selected_month(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1,'code'=>'EQ-2']));
+        $dates=array_map(fn ($day)=>sprintf('2026-12-%02d',$day),range(1,26));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-01-01',
+            'rule'=>['mode'=>'dates','dates'=>$dates]]));
+        $this->get(route('sgi.upcoming',['mes'=>'2026-12','q'=>'EQ-2']))->assertOk()
+            ->assertViewHas('rows',fn ($rows)=>$rows->total()===26 && $rows->count()===25 && str_contains($rows->nextPageUrl(),'mes=2026-12'))
+            ->assertDontSee('26/12/2026');
+        $this->get(route('sgi.upcoming',['mes'=>'2026-12','q'=>'EQ-2','page'=>2]))->assertOk()
+            ->assertViewHas('rows',fn ($rows)=>$rows->total()===26 && $rows->count()===1)->assertSee('26/12/2026')->assertDontSee('01/12/2026');
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'required']))->assertOk()
+            ->assertViewHas('totalQuantity',26)->assertViewHas('rows',fn ($rows)=>$rows->total()===26 && $rows->count()===20 && str_contains($rows->nextPageUrl(),'mes=12'));
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'required','page'=>2]))->assertOk()
+            ->assertViewHas('rows',fn ($rows)=>$rows->count()===6)->assertSee('26/12/2026');
         $this->travelBack();
     }
 

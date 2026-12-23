@@ -11,6 +11,8 @@
                     <form method="POST" action="{{ route('sgi.program') }}" class="maintenance-modal-form" data-sgi-form data-sgi-refresh="#sgi-upcoming-list">
                         @csrf
                         <input type="hidden" name="occurrence_token" data-maintenance-id-input>
+                        <input type="hidden" name="mes" value="{{ $selectedMonth }}">
+                        <input type="hidden" name="q" value="{{ request('q','') }}">
                         <div class="maintenance-modal-grid">
                             @php
                                 $fechaProgramadaInicial = old('fecha_programada', \Illuminate\Support\Carbon::today()->toDateString());

@@ -76,6 +76,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::post('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'store'])
         ->whereNumber('id')->middleware(['can:sgi.read', 'can:sgi.execute'])->name('sgi.elements.observations.store');
     Route::get('/dashboard', \App\Http\Controllers\Sgi\DashboardController::class)->middleware('can:sgi.read')->name('sgi.dashboard');
+    Route::get('/dashboard/detalle', [\App\Http\Controllers\Sgi\DashboardController::class, 'detail'])->middleware('can:sgi.read')->name('sgi.dashboard.detail');
     Route::get('/proximos', [\App\Http\Controllers\Sgi\PlanningController::class, 'upcoming'])->middleware('can:sgi.read')->name('sgi.upcoming');
     Route::get('/programados', [\App\Http\Controllers\Sgi\PlanningController::class, 'programmed'])->middleware('can:sgi.read')->name('sgi.programmed');
     Route::post('/ejecutar', [\App\Http\Controllers\Sgi\PlanningController::class, 'execute'])->middleware('can:sgi.execute')->name('sgi.execute');

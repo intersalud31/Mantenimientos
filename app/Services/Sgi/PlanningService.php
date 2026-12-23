@@ -118,6 +118,7 @@ final class PlanningService
             'responsible'=>['nullable','string','max:160'], 'quantity'=>['required','integer','min:1','max:1000000'],
             'responsible_process'=>['nullable','string','max:160'], 'provider_personnel'=>['nullable','string','max:200'],
             'anchor'=>['required','date_format:Y-m-d'], 'until'=>['nullable','date_format:Y-m-d','after_or_equal:anchor'],
+            'initial_reference_type'=>['nullable','in:purchase,maintenance'],
             'rule'=>['required','array'], 'document_policy'=>['required','in:optional,per_execution,closure'],
             'active'=>['required','boolean'], 'reason'=>['required','string','max:1000'],
         ])->validate();
@@ -144,9 +145,13 @@ final class PlanningService
                 'quantity'=>(int)$v['quantity'],'anchor'=>$v['anchor'],'until'=>$v['until'] ?? null,
                 'rule'=>json_encode($rule, JSON_THROW_ON_ERROR),'document_policy'=>$v['document_policy'],
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
+            $values['initial_reference_type']=$v['initial_reference_type'] ?? $old?->initial_reference_type;
+            if ($values['initial_reference_type']!==null && $values['anchor']>now('America/Bogota')->format('Y-m-d')) {
+                throw new DomainException('La fecha de referencia no puede estar en el futuro.');
+            }
             if ($old && ($this->db->table('sgi_activity_context')->where('plan_id',$old->id)->exists()
                 || $this->db->table('sgi_schedules')->where('plan_id',$old->id)->exists())) {
-                foreach (['element_id','anchor','rule'] as $field) {
+                foreach (['element_id','anchor','rule','initial_reference_type'] as $field) {
                     if ((string)$old->$field !== (string)$values[$field]) {
                         throw new DomainException('Un plan confirmado conserva elemento, anclaje y frecuencia. Cree otro plan o desactive el anterior.');
                     }

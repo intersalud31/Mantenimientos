@@ -58,6 +58,38 @@ escribir. No se debe atribuir una ejecución o evidencia histórica a una unidad
 concreta por suposición. Hasta resolverlo, los registros existentes se conservan
 y se identifican para revisión.
 
-La migración de ciclo individual no se ha aplicado a la base habitual. Las
-pruebas deben ejecutarse en un entorno aislado; la aplicación definitiva a la
-base compartida requiere una autorización posterior específica.
+La migración de ciclo individual se aplicó a la base habitual el 23/12/2026,
+con autorización del responsable; véase el ADR 0029. Las pruebas deben seguir
+ejecutándose en un entorno aislado y no se declara concluida la conciliación.
+
+## Fecha inicial de referencia
+
+Para una nueva alta física desde Cronograma se selecciona si la fecha corresponde
+a la compra o al último mantenimiento conocido. La fecha no puede ser futura.
+Se conserva su tipo en el plan y se calcula la próxima intervención según la
+frecuencia; un último mantenimiento conocido no crea una ejecución ficticia.
+Los planes anteriores conservan su fecha, regla y procedencia desconocida. Las
+actividades de ubicación mantienen su primera fecha prevista anterior. La nueva
+migración agrega únicamente la procedencia nullable, sin modificar registros
+históricos. La integración se probó en la base sintética; el 23/12/2026 se
+aplicó la migración a `mantenimientos_ti_sgi` con respaldo previo. Se verificó
+que los 35 planes existentes conservaron la procedencia nula y que el login
+respondió HTTP 200. El respaldo no se ha restaurado ni acredita recuperación.
+
+## Indicadores por mes
+
+El resumen SGI atribuye cada intervención al mes de su fecha límite prevista.
+La programación incluye las intervenciones con programación, aunque ya se
+ejecutaron; el cumplimiento a tiempo exige una ejecución vigente con fecha real
+no posterior a esa fecha límite. Las ejecuciones realizadas se cuentan por fecha
+real, y se identifican las posteriores a su plazo. Una ejecución tardía no
+incrementa el cumplimiento a tiempo de su mes de origen ni el del mes en que se
+realizó. Los porcentajes anuales se calculan sobre las sumas mensuales, no sobre
+el promedio de porcentajes. Sin intervenciones previstas no hay porcentaje.
+
+El informe refleja el estado vigente, no un cierre histórico congelado. Los
+eventos históricos de ejecución sin fecha verificable se advierten y no se
+atribuyen a una fecha supuesta. Las reversiones se excluyen; los planes cuyo
+ciclo requiere revisión mantienen el aviso de proyecciones incompletas. En ciclos
+por intervalo solo se proyecta la siguiente fecha, sin inventar ejecuciones
+futuras. Esta decisión no modifica los indicadores TI ni los registros.

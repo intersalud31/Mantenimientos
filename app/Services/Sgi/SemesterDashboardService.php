@@ -12,14 +12,18 @@ final class SemesterDashboardService
 {
     public function __construct(private readonly Connection $db, private readonly SgiAccess $access) {}
 
-    public function summary(Guard $guard, int $year, int $semester): array
+    public function summary(Guard $guard, int $year, int $semester, ?int $month = null): array
     {
-        if ($year < 1900 || $year > 2199 || !in_array($semester, [0, 1, 2], true)) {
+        if ($year < 1900 || $year > 2199 || !in_array($semester, [0, 1, 2], true) || ($month !== null && ($month < 0 || $month > 12))) {
             throw new \InvalidArgumentException('Periodo SGI no valido.');
         }
-        return $this->access->authorized($guard, 'sgi.read', function () use ($guard, $year, $semester) {
+        return $this->access->authorized($guard, 'sgi.read', function () use ($guard, $year, $semester, $month) {
             $from = sprintf('%04d-%02d-01', $year, $semester === 2 ? 7 : 1);
             $until = "$year-".($semester === 1 ? '06-30' : '12-31');
+            if ($month !== null) {
+                $from = sprintf('%04d-%02d-01', $year, $month ?: 1);
+                $until = $month ? CarbonImmutable::parse($from)->endOfMonth()->format('Y-m-d') : "$year-12-31";
+            }
             $elements = $this->db->table('sgi_elements')->get()->keyBy('id');
             $plans = $this->db->table('sgi_plans')->get()->keyBy('id');
             $activities = $this->db->table('sgi_activities')->get()->keyBy('occurrence_key');
@@ -89,9 +93,45 @@ final class SemesterDashboardService
                 'programmed' => 0, 'pending' => 0, 'cancelled' => 0, 'not_required' => 0, 'without_plan' => 0];
             $rows = [];
             $requiredElements = [];
+            $details = array_fill_keys(['required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'], []);
+            $monthly = [];
+            for ($cursor = CarbonImmutable::parse($from)->startOfMonth(); $cursor->format('Y-m-d') <= $until; $cursor = $cursor->addMonth()) {
+                $monthly[$cursor->format('Y-m')] = ['label' => $cursor->locale('es')->translatedFormat('F Y'), 'required' => 0,
+                    'scheduled' => 0, 'on_time' => 0, 'performed' => 0, 'late' => 0, 'undated' => 0];
+            }
             foreach ($occurrences as $key => $occurrence) {
-                if ($occurrence['end'] < $from || $occurrence['end'] > $until) continue;
+                $schedule = $schedules[$key] ?? null;
+                $execution = $schedule ? ($executions[$schedule->id] ?? null) : null;
                 $state = $occurrence['totals'];
+                $required = $state['authorized'] - $state['cancelled'];
+                $confirmed = $execution ? min($required, $state['executed'], (int) $execution->quantity) : 0;
+                $dueMonth = substr($occurrence['end'], 0, 7);
+                $entry = ['key'=>$key, 'snapshot'=>$occurrence['snapshot'], 'end'=>$occurrence['end'],
+                    'scheduled_on'=>$schedule?->scheduled_on, 'executed_on'=>$execution?->executed_on];
+                $addDetail = static function (string $type, int $quantity) use (&$details, $entry): void {
+                    if ($quantity > 0) $details[$type][] = $entry + ['quantity'=>$quantity];
+                };
+                if (isset($monthly[$dueMonth])) {
+                    $monthly[$dueMonth]['required'] += $required;
+                    $monthly[$dueMonth]['scheduled'] += $schedule ? min($required, (int) $schedule->quantity) : 0;
+                    if ($execution && $execution->executed_on <= $occurrence['end']) $monthly[$dueMonth]['on_time'] += $confirmed;
+                    $monthly[$dueMonth]['undated'] += max(0, $state['executed'] - $confirmed);
+                    $addDetail('required', $required);
+                    $addDetail('scheduled', $schedule ? min($required, (int) $schedule->quantity) : 0);
+                    $addDetail('on_time', $execution && $execution->executed_on <= $occurrence['end'] ? $confirmed : 0);
+                    $addDetail('executed', $state['executed']);
+                    $addDetail('programmed', $occurrence['programmed']);
+                    $addDetail('pending', $state['pending'] - $occurrence['programmed']);
+                    $addDetail('cancelled', $state['cancelled']);
+                }
+                if ($execution && isset($monthly[substr($execution->executed_on, 0, 7)])) {
+                    $executionMonth = substr($execution->executed_on, 0, 7);
+                    $monthly[$executionMonth]['performed'] += $confirmed;
+                    if ($execution->executed_on > $occurrence['end']) $monthly[$executionMonth]['late'] += $confirmed;
+                    $addDetail('performed', $confirmed);
+                    if ($execution->executed_on > $occurrence['end']) $addDetail('late', $confirmed);
+                }
+                if ($occurrence['end'] < $from || $occurrence['end'] > $until) continue;
                 $row = $occurrence + ['key' => $key, 'required' => $state['authorized'] - $state['cancelled'],
                     'executed' => $state['executed'], 'pending' => $state['pending'] - $occurrence['programmed'], 'cancelled' => $state['cancelled']];
                 foreach (['required', 'executed', 'programmed', 'pending', 'cancelled'] as $field) $totals[$field] += $row[$field];
@@ -119,7 +159,17 @@ final class SemesterDashboardService
                 if (isset($executions[$schedule->id])) $appendMovement($executions[$schedule->id], $snapshot, 'Ejecutado');
             }
             usort($recent, static fn ($a, $b) => [$b['date'], $b['id'], $b['type']] <=> [$a['date'], $a['id'], $a['type']]);
-            return ['year' => $year, 'semester' => $semester, 'from' => $from, 'until' => $until, 'totals' => $totals,
+            $indicators = ['required' => 0, 'scheduled' => 0, 'on_time' => 0, 'performed' => 0, 'late' => 0, 'undated' => 0];
+            foreach ($monthly as &$values) {
+                foreach ($indicators as $field => $unused) $indicators[$field] += $values[$field];
+                $values['scheduling_rate'] = $values['required'] ? (int) round(100 * $values['scheduled'] / $values['required']) : null;
+                $values['compliance_rate'] = $values['required'] ? (int) round(100 * $values['on_time'] / $values['required']) : null;
+            }
+            unset($values);
+            $indicators['scheduling_rate'] = $indicators['required'] ? (int) round(100 * $indicators['scheduled'] / $indicators['required']) : null;
+            $indicators['compliance_rate'] = $indicators['required'] ? (int) round(100 * $indicators['on_time'] / $indicators['required']) : null;
+            return ['year' => $year, 'semester' => $semester, 'month' => $month, 'from' => $from, 'until' => $until, 'totals' => $totals,
+                'indicators' => $indicators, 'monthly' => $monthly, 'indicatorDetails' => $details,
                 'compliance' => $totals['required'] > 0 ? (int) round(100 * $totals['executed'] / $totals['required']) : 0,
                 'rows' => $rows, 'notRequired' => $notRequired, 'reviewPlans' => array_keys($reviewPlans), 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
                 'recent' => array_slice($recent, 0, 10)];

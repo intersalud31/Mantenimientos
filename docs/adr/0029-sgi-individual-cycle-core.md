@@ -146,7 +146,7 @@ debe autorizar, coordinar archivos y conciliar los compromisos existentes. El
 la coherencia de dependencias requiere usar el adaptador y no escrituras SQL
 directas. En esa etapa aún no se había conectado al flujo operativo.
 
-La migración no se ha aplicado a la base habitual. MariaDB ejecuta DDL con
+MariaDB ejecuta DDL con
 confirmación implícita: antes de aplicarla se requiere revisar el esquema e
 índices reales, datos, respaldo y recuperación, y obtener autorización expresa.
 Un fallo de migración puede dejar cambios parciales; `down` no elimina historial.
@@ -182,7 +182,7 @@ solo proyectan la siguiente ocurrencia, sin asumir ejecuciones futuras. Si un
 ciclo exige revisión, se excluyen sus nuevas proyecciones, se muestra un aviso
 de posible información incompleta y no se clasifica su activo como no exigible
 solo por la ausencia de una proyección confiable.
-No se ha aplicado la migración a la base habitual; este flujo depende de ella.
+Este flujo depende de la migración del ciclo individual.
 
 ## Reversión operativa individual
 
@@ -200,3 +200,19 @@ acepta las identidades anteriores cuando existe correspondencia verificable.
 Las ejecuciones históricas sin ventana individual confiable requieren conciliación
 y no son reversibles desde este flujo. El historial muestra actor, fecha y motivo;
 los listados operativos e indicadores usan ejecuciones vigentes.
+
+## Aplicación al entorno habitual (23/12/2026)
+
+Con autorización del responsable se aplicó la migración
+`2026_12_22_000010_individual_cycle_persistence` en `mantenimientos_ti_sgi`
+y se reconstruyó la aplicación Docker del puerto 8082. La migración figura en
+el lote 12; se verificaron sus tablas y columna y se conservó la ejecución SGI
+existente. La página de login respondió HTTP 200 y el hash del servicio de
+planificación en el contenedor coincidió con el código local. No se verificó
+un recorrido autenticado completo ni se resolvieron los fallos de la suite.
+
+El respaldo previo se creó fuera de Git en Documents/Mantenimientos-respaldos;
+no se ha restaurado ni acredita recuperación probada. No había constancias SGI
+privadas en la ruta inspeccionada. La autorización permanente de actualización
+y migración del entorno habitual figura en AGENTS.md y no elimina la necesidad
+de verificar respaldo, destino y precondiciones en futuras intervenciones.

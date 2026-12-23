@@ -67,23 +67,49 @@ final class PlanningController extends Controller
 
     public function upcoming(Request $request)
     {
-        $v=$request->validate(['q'=>['nullable','string','max:200'],'page'=>['nullable','integer','min:1']]);
+        $v=$request->validate(['q'=>['nullable','string','max:200'],'page'=>['nullable','integer','min:1'],
+            'mes'=>['nullable','regex:/^(todos|(?:19|20|21)\d{2}-(?:0[1-9]|1[0-2]))$/']]);
         $today=now('America/Bogota')->format('Y-m-d');
         $rows=$this->planning->upcoming($this->guard,$today,$v['q'] ?? '');
+        $allRows=trim($v['q'] ?? '')==='' ? $rows : $this->planning->upcoming($this->guard,$today);
+        $until=\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3);
+        $monthCounts=[];
+        foreach ($allRows as $row) {
+            $key=substr($row->scheduled_end,0,7);
+            $monthCounts[$key]=($monthCounts[$key] ?? 0)+1;
+        }
+        for ($cursor=\Carbon\CarbonImmutable::parse($today,'America/Bogota')->startOfMonth(); $cursor->format('Y-m')<=$until->format('Y-m'); $cursor=$cursor->addMonth()) {
+            $monthCounts[$cursor->format('Y-m')] ??=0;
+        }
+        $selectedMonth=$v['mes'] ?? substr($today,0,7);
+        if ($selectedMonth!=='todos') {
+            $monthCounts[$selectedMonth] ??=0;
+        }
+        ksort($monthCounts);
+        $months=[];
+        foreach ($monthCounts as $key=>$count) {
+            $months[]=['value'=>$key,'label'=>\Carbon\CarbonImmutable::createFromFormat('!Y-m',$key,'America/Bogota')->locale('es')->translatedFormat('F Y'),'count'=>$count];
+        }
+        $overdueCount=count(array_filter($allRows,fn ($row) => $row->overdue));
+        if ($selectedMonth!=='todos') {
+            $rows=array_values(array_filter($rows,fn ($row)=>substr($row->scheduled_end,0,7)===$selectedMonth));
+        }
+        usort($rows,static fn ($a,$b)=>[$a->scheduled_end,$a->scheduled_start,$a->occurrence_key]<=>[$b->scheduled_end,$b->scheduled_start,$b->occurrence_key]);
         $page=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($rows,((int)($v['page'] ?? 1)-1)*25,25),count($rows),25,
-            (int)($v['page'] ?? 1),['path'=>route('sgi.upcoming'),'query'=>$request->query()]);
-        return view('sgi.upcoming',['rows'=>$page,'reviewPlans'=>$this->planning->cyclesRequiringReview($this->guard,$today),'today'=>$today,'until'=>\Carbon\CarbonImmutable::parse($today,'America/Bogota')->addMonthsNoOverflow(3)->format('Y-m-d'),
+            (int)($v['page'] ?? 1),['path'=>route('sgi.upcoming'),'query'=>array_merge($request->query(),['mes'=>$selectedMonth])]);
+        return view('sgi.upcoming',['rows'=>$page,'months'=>$months,'selectedMonth'=>$selectedMonth,'overdueCount'=>$overdueCount,'reviewPlans'=>$this->planning->cyclesRequiringReview($this->guard,$today),'today'=>$today,'until'=>$until->format('Y-m-d'),
             'festivosCalendario'=>app(\App\Services\Legacy\PeriodicidadMantenimientoService::class)->festivosEntre((int)substr($today,0,4)-10,(int)substr($today,0,4)+10)]);
     }
 
     public function program(Request $request)
     {
-        $v=$request->validate(['occurrence_token'=>['required','string','max:4000'],'fecha_programada'=>['required','date_format:Y-m-d']]);
+        $v=$request->validate(['occurrence_token'=>['required','string','max:4000'],'fecha_programada'=>['required','date_format:Y-m-d'],
+            'mes'=>['nullable','regex:/^(todos|(?:19|20|21)\d{2}-(?:0[1-9]|1[0-2]))$/'],'q'=>['nullable','string','max:200']]);
         try { $token=\Illuminate\Support\Facades\Crypt::decryptString($v['occurrence_token']);$data=json_decode($token,true,512,JSON_THROW_ON_ERROR); }
         catch (\Throwable $e) { throw ValidationException::withMessages(['occurrence_token'=>'La actividad no es válida. Actualice el listado.']); }
         return $this->write(function () use ($data,$v) {
             $this->planning->program($this->guard,$data['key'],(int)$data['version'],$v['fecha_programada']);
-            return redirect()->route('sgi.upcoming')->with('success','Actividad programada.');
+            return redirect()->route('sgi.upcoming',array_filter(['mes'=>$v['mes'] ?? null,'q'=>$v['q'] ?? null],fn ($value)=>$value!==null && $value!==''))->with('success','Actividad programada.');
         });
     }
 
@@ -110,7 +136,13 @@ final class PlanningController extends Controller
         return $this->write(function () use ($request) {
             if ($request->input('scope')==='schedule-create') {
                 $input=$this->planInput($request);
-                $input['rule']['start_is_first']=true;
+                if ($request->input('entry_kind')==='intervention') {
+                    $input['rule']['start_is_first']=true;
+                } else {
+                    $request->validate(['initial_reference_type'=>['required','in:purchase,maintenance'],
+                        'anchor'=>['required','date_format:Y-m-d','before_or_equal:'.now('America/Bogota')->format('Y-m-d')]]);
+                    unset($input['rule']['start_is_first']);
+                }
                 $input['with_plan']=1;
                 $input['source_space']=$request->input('space_id',0) ?: 0;
                 if ($request->input('entry_kind')==='intervention') { $input['intervention']='Mantenimiento de la ubicación'; $input['unit_count']=1; }
