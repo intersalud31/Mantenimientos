@@ -16,7 +16,7 @@
 @endif
 <section class="card panel-card sgi-overview">
     <div class="sgi-overview-heading">
-        <div><h2 class="panel-section-title">{{ $periodTitle }}</h2><p class="muted sgi-period-caption">{{ \Carbon\Carbon::parse($report['from'])->format('d/m/Y') }} – {{ \Carbon\Carbon::parse($report['until'])->format('d/m/Y') }}</p></div>
+        <div><h2 class="panel-section-title">{{ $periodTitle }}</h2></div>
         <div class="sgi-period-filter">
             <x-panel.filter-bar :action="route('sgi.dashboard')" grid-class="sgi-period-grid">
                 <x-slot:fields>
@@ -49,11 +49,14 @@
     </div>
 
     <h3 class="sgi-section-heading">Resultados</h3>
-    <div class="sgi-metric-grid sgi-metric-grid--two">
+    <div class="sgi-metric-grid sgi-metric-grid--work">
         <a class="sgi-metric sgi-metric--primary reportes-metric-link" href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>'scheduled']) }}" aria-label="Programación: {{ $report['indicators']['scheduling_rate'] === null ? 'sin previstas' : $report['indicators']['scheduling_rate'].' por ciento' }}. Incluye las intervenciones ya ejecutadas." title="Incluye las intervenciones ya ejecutadas."><span>Programación</span><strong>{{ $report['indicators']['scheduling_rate'] === null ? '—' : $report['indicators']['scheduling_rate'].'%' }}</strong><small>{{ $formatNumber($report['indicators']['scheduled']) }} de {{ $formatNumber($report['indicators']['required']) }} previstas</small></a>
         <a class="sgi-metric sgi-metric--warning reportes-metric-link" href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>'late']) }}" aria-label="Ejecutadas con retraso: {{ $formatNumber($report['indicators']['late']) }}. Ejecuciones realizadas en el período después de su fecha límite." title="Ejecuciones realizadas en el período después de su fecha límite."><span>Con retraso</span><strong>{{ $formatNumber($report['indicators']['late']) }}</strong></a>
+        @foreach(['executed'=>'Ejecutadas de las previstas','cancelled'=>'Canceladas'] as $type=>$label)
+        <a class="sgi-metric reportes-metric-link" href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>$type]) }}"><span>{{ $label }}</span><strong>{{ $formatNumber($report['totals'][$type]) }}</strong></a>
+        @endforeach
     </div>
-    <p class="sgi-overview-links"><a href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>'executed']) }}">Ver ejecutadas de las previstas</a> · <a href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>'cancelled']) }}">Ver canceladas</a></p>
+
     @if($report['indicators']['undated'])<p class="muted" role="status">Hay {{ $report['indicators']['undated'] }} ejecución(es) histórica(s) sin fecha verificable; no se incluyen en los resultados por fecha.</p>@endif
 
     <h3 class="sgi-section-heading">Inventario</h3>
@@ -72,15 +75,15 @@
 
 <section class="card panel-card">
     <div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Intervenciones por atender</h2><p class="muted panel-section-subtitle">Hasta cinco del período seleccionado, ordenadas por fecha límite.</p></div></div>
-    <div class="panel-table-shell"><table class="panel-table"><thead><tr><th>Equipo / actividad</th><th>Área / ubicación</th><th>Fecha límite</th><th>Estado</th><th>Detalle</th></tr></thead><tbody>
+    <div class="panel-table-shell"><table class="panel-table sgi-priority-table"><colgroup><col style="width:34%"><col style="width:27%"><col style="width:17%"><col style="width:22%"></colgroup><thead><tr><th>Equipo / actividad</th><th>Área / ubicación</th><th>Fecha límite</th><th>Estado</th></tr></thead><tbody>
     @forelse($report['priority'] as $row)
         <tr><td>{{ $row['snapshot']['element']['name'] ?? 'Sin registrar' }}<br><span class="muted">{{ ['M Preventivo'=>'Mantenimiento preventivo'][$row['snapshot']['plan']['intervention'] ?? ''] ?? ($row['snapshot']['plan']['intervention'] ?? 'Intervención') }}
             @if($row['quantity'] > 1) · {{ $row['quantity'] }} unidades @endif</span></td>
             <td>{{ ($row['snapshot']['element']['area_process'] ?? '') ?: (($row['snapshot']['element']['location'] ?? '') ?: 'Sin registrar') }}</td>
             <td><time datetime="{{ $row['end'] }}">{{ \Carbon\Carbon::parse($row['end'])->format('d/m/Y') }}</time></td>
             <td><span class="estado-tabla {{ $row['overdue'] ? 'estado-tabla-alerta' : ($row['type']==='programmed' ? 'estado-tabla-info' : 'estado-tabla-neutral') }}">{{ $row['overdue'] ? 'Vencida · ' : '' }}{{ $row['type']==='programmed' ? 'Programada' : 'Por programar' }}</span></td>
-            <td><a href="{{ route('sgi.dashboard.detail',$periodQuery+['tipo'=>$row['type'],'page'=>$row['detail_page']]).'#intervencion-'.sha1($row['key']) }}" aria-label="Ver detalle de {{ $row['snapshot']['element']['name'] ?? 'la intervención' }} con fecha límite {{ \Carbon\Carbon::parse($row['end'])->format('d/m/Y') }}">Ver detalle</a></td></tr>
-    @empty<tr><td colspan="5" class="muted panel-table-empty">No hay intervenciones pendientes en este período.</td></tr>@endforelse
+        </tr>
+    @empty<tr><td colspan="4" class="muted panel-table-empty">No hay intervenciones pendientes en este período.</td></tr>@endforelse
     </tbody></table></div>
 </section>
 <section class="card panel-card">

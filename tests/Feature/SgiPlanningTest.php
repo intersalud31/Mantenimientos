@@ -664,7 +664,7 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(40,$annual['indicators']['compliance_rate']);
         self::assertCount(12,$annual['monthly']);
         $annualPage=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>0]))->assertOk()->assertSee('Cumplimiento a tiempo')->assertSee('40%')->assertSee('Detalle por mes');
-        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ver ejecutadas de las previstas');
+        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ejecutadas de las previstas');
         foreach (['activos','no_exigibles','required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'] as $type) {
             $annualPage->assertSee('href="'.e(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>$type])).'"',false);
         }
@@ -719,7 +719,7 @@ final class SgiPlanningTest extends TestCase
         });
         $key=$upcoming['2026-12-05']->occurrence_key;
         $link=route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'programmed','page'=>1]).'#intervencion-'.sha1($key);
-        $response->assertSee('href="'.e($link).'"',false);
+        $response->assertDontSee('Ver detalle')->assertDontSee('<th>Acción</th>',false);
         $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'programmed','page'=>1]))->assertOk()
             ->assertSee('id="intervencion-'.sha1($key).'"',false)->assertSee('Activo 2');
         $this->get(route('sgi.dashboard',['anio'=>2027,'mes'=>1]))->assertOk()
