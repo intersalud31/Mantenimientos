@@ -168,11 +168,28 @@ final class SemesterDashboardService
             unset($values);
             $indicators['scheduling_rate'] = $indicators['required'] ? (int) round(100 * $indicators['scheduled'] / $indicators['required']) : null;
             $indicators['compliance_rate'] = $indicators['required'] ? (int) round(100 * $indicators['on_time'] / $indicators['required']) : null;
+            // Use the same rows and order as the existing indicator detail pages.
+            $priority = [];
+            $today = now('America/Bogota')->format('Y-m-d');
+            foreach (['pending', 'programmed'] as $type) {
+                $items = $details[$type];
+                usort($items, self::compareDetails(...));
+                foreach ($items as $index => $item) {
+                    $priority[] = $item + ['type'=>$type, 'detail_page'=>intdiv($index, 20)+1, 'overdue'=>$item['end'] < $today];
+                }
+            }
+            usort($priority, static fn ($a,$b) => [$a['end'], $a['type'], $a['key']] <=> [$b['end'], $b['type'], $b['key']]);
             return ['year' => $year, 'semester' => $semester, 'month' => $month, 'from' => $from, 'until' => $until, 'totals' => $totals,
-                'indicators' => $indicators, 'monthly' => $monthly, 'indicatorDetails' => $details,
+                'indicators' => $indicators, 'monthly' => $monthly, 'indicatorDetails' => $details, 'priority' => array_slice($priority, 0, 5),
                 'compliance' => $totals['required'] > 0 ? (int) round(100 * $totals['executed'] / $totals['required']) : 0,
                 'rows' => $rows, 'notRequired' => $notRequired, 'reviewPlans' => array_keys($reviewPlans), 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
                 'recent' => array_slice($recent, 0, 10)];
         });
+    }
+
+    public static function compareDetails(array $a, array $b): int
+    {
+        return [$a['end'] ?? '', $a['snapshot']['element']['name'] ?? '', $a['key'] ?? '']
+            <=> [$b['end'] ?? '', $b['snapshot']['element']['name'] ?? '', $b['key'] ?? ''];
     }
 }

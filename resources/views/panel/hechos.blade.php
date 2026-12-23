@@ -6,6 +6,7 @@
     <title>{{ $titulo ?? 'Mantenimientos realizados' }}</title>
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
+    @include('panel.partials.ti-texto-normal')
 </head>
 <body class="dashboard-modern">
 @php
@@ -97,12 +98,11 @@
             <div class="panel-card-header">
                 <div class="panel-title-block">
                     <h2 class="panel-section-title">Mantenimientos realizados</h2>
-                    <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ $pagina ?? 1 }} de {{ $totalPaginas ?? 1 }}</p>
                 </div>
             </div>
 
             <div class="panel-table-shell">
-                <table class="panel-table">
+                <table class="panel-table ti-tabla-mantenimientos">
                     <thead>
                         <tr>
                             <th>ÁREA / EQUIPO</th>
@@ -157,10 +157,10 @@
                         @endphp
                         <tr>
                             <td data-label="ÁREA / EQUIPO">
-                                <span class="texto-principal-tabla">{{ $item['area_nombre'] ?? 'SIN ÁREA' }}</span>
+                                <span class="texto-principal-tabla ti-texto-normal">{{ \App\Support\TextoVisible::nombreOArea($item['area_nombre'] ?? 'SIN ÁREA', true) }}</span>
                             </td>
                             <td data-label="USUARIO">
-                                <span class="texto-principal-tabla">{{ $item['nombre'] ?? '' }}</span>
+                                <span class="texto-principal-tabla ti-texto-normal">{{ \App\Support\TextoVisible::nombreOArea($item['nombre'] ?? '') }}</span>
                             </td>
                             <td data-label="ACTIVO">
                                 <span class="codigo-activo">{{ $item['codigo_activo'] ?? '-' }}</span>
@@ -202,9 +202,7 @@
                     </tbody>
                 </table>
             </div>
-        </div>
 
-        <nav role="navigation" class="pager" aria-label="Paginación de mantenimientos realizados">
             @php
                 $paginaActual = (int) ($pagina ?? 1);
                 $totalPaginasActual = (int) ($totalPaginas ?? 1);
@@ -217,14 +215,11 @@
                     $baseParams[$clave] = $valor;
                 }
             @endphp
-            @if ($paginaActual > 1)
-                <a class="btn-link" href="{{ route('panel.hechos', $baseParams + ['realizados_pagina' => $paginaActual - 1]) . '#tabla-realizados' }}">Anterior</a>
-            @endif
-            <span>Página {{ $paginaActual }} de {{ $totalPaginasActual }}</span>
-            @if ($paginaActual < $totalPaginasActual)
-                <a class="btn-link" href="{{ route('panel.hechos', $baseParams + ['realizados_pagina' => $paginaActual + 1]) . '#tabla-realizados' }}">Siguiente</a>
-            @endif
-        </nav>
+            <x-panel.pagination :total="$total ?? 0" :current="$paginaActual" :per-page="$porPaginaActual" :count="count($itemsRealizados)" :last="$totalPaginasActual"
+                :previous-url="$paginaActual > 1 ? route('panel.hechos', $baseParams + ['realizados_pagina' => $paginaActual - 1]).'#tabla-realizados' : null"
+                :next-url="$paginaActual < $totalPaginasActual ? route('panel.hechos', $baseParams + ['realizados_pagina' => $paginaActual + 1]).'#tabla-realizados' : null"
+                label="Paginación de mantenimientos realizados" />
+        </div>
     </section>
     <div class="modal-panel modal-panel-estatico detalle-realizado-modal" data-detalle-realizado-modal hidden>
         <div class="modal-panel-backdrop" data-close-detalle-realizado></div>

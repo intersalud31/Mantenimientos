@@ -195,6 +195,53 @@ class PanelActionFlowTest extends TestCase
         Storage::disk('public')->assertMissing('constancias/124/' . $pdf->hashName());
     }
 
+    public function test_listados_ti_formatean_nombre_y_area_solo_en_presentacion(): void
+    {
+        $this->actingAs($this->makeLegacyUser(10022, 'Admin Vista Texto', 'vista-texto@example.com', 'admin'));
+        $item = ['mantenimiento_id'=>1, 'nombre'=>'MARÍA FERNANDA ARIAS', 'area_nombre'=>'SISTEMAS', 'codigo_activo'=>'123'];
+        foreach (['proximos', 'programados'] as $modo) {
+            $this->view('panel.mantenimientos', ['modo'=>$modo, 'items'=>[$item]])
+                ->assertSee('María Fernanda Arias')->assertSee('Sistemas')
+                ->assertSee('data-maintenance-summary="#1 - MARÍA FERNANDA ARIAS"', false)
+                ->assertSee('body.dashboard-modern .ti-texto-normal { font-weight: 400; }', false);
+        }
+        $this->view('panel.hechos', ['items'=>[$item]])
+            ->assertSee('María Fernanda Arias')->assertSee('Sistemas')
+            ->assertSee('data-detalle-usuario="MARÍA FERNANDA ARIAS"', false)
+            ->assertSee('body.dashboard-modern .ti-texto-normal { font-weight: 400; }', false);
+        self::assertSame('MARÍA FERNANDA ARIAS', $item['nombre']);
+    }
+
+    public function test_paginacion_ti_conserva_filtros_y_permanece_dentro_del_listado_dinamico(): void
+    {
+        $this->actingAs($this->makeLegacyUser(10023, 'Admin Paginacion', 'paginacion@example.com', 'admin'));
+        $item=['mantenimiento_id'=>1,'nombre'=>'EQUIPO PRUEBA','area_nombre'=>'SISTEMAS','codigo_activo'=>'123'];
+        $data=['items'=>array_fill(0,10,$item),'total'=>40,'pagina'=>2,'totalPaginas'=>4,'porPagina'=>10,
+            'busqueda'=>'equipo','periodoConsulta'=>['anio'=>2026,'semestre'=>2]];
+        foreach (['proximos'=>'proximos-listado','programados'=>'tabla-programados','hechos'=>'tabla-realizados'] as $mode=>$target) {
+            $view=$mode==='hechos' ? 'panel.hechos' : 'panel.mantenimientos';
+            $html=(string) $this->view($view, $data+['modo'=>$mode]);
+            self::assertStringContainsString('Mostrando 11–20 de 40 registros', $html);
+            self::assertStringContainsString('Página 2 de 4', $html);
+            self::assertStringNotContainsString('Total: 40 | Página', $html);
+            $doc=new \DOMDocument(); @$doc->loadHTML($html);
+            $xpath=new \DOMXPath($doc);
+            self::assertSame(1,$xpath->query('//*[@id="'.$target.'"]//nav[@role="navigation"]')->length);
+            $link=$xpath->query('//*[@id="'.$target.'"]//nav//a[@rel="next"]')->item(0);
+            self::assertNotNull($link);
+            $url=$link->getAttribute('href');
+            self::assertStringContainsString('anio=2026',$url);
+            self::assertStringContainsString('semestre=2',$url);
+            self::assertStringContainsString($mode==='hechos' ? 'q_realizados=equipo' : ($mode==='programados' ? 'q_programados=equipo' : 'q_proximos=equipo'),$url);
+        }
+        $report=$data+['columns'=>[['key'=>'nombre','label'=>'Nombre']], 'routeName'=>'panel.reportes.equipos-nuevos', 'sectionSubtitle'=>'Total: 40 | Página 2 de 4'];
+        $this->view('panel.reportes-detalle',$report)->assertSee('Mostrando 11–20 de 40 registros')->assertDontSee('Total: 40 | Página');
+        $html=(string) $this->view('panel.reportes-equipos-nuevos',$data);
+        self::assertStringContainsString('Mostrando 11–20 de 40 registros',$html);
+        $doc=new \DOMDocument(); @$doc->loadHTML($html);
+        self::assertSame(1,(new \DOMXPath($doc))->query('//*[@id="reportes-equipos-nuevos-listado"]//nav[@role="navigation"]')->length);
+    }
+
     public function test_programados_renderiza_busqueda_y_contenedor_propios(): void
     {
         $this->actingAs($this->makeLegacyUser(10021, 'Admin Programados Vista', 'programados-vista@example.com', 'admin'));

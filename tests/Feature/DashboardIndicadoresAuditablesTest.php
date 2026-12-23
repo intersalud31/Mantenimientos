@@ -563,7 +563,8 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Total: 2 | Página 1 de 1', false);
+        $response->assertSee('Mostrando 1–2 de 2 registros', false);
+        $response->assertSee('Página 1 de 1', false);
         $response->assertSee('Pendiente Programado', false);
         $response->assertSee('Pendiente Próximo', false);
         $response->assertSee('Programado vigente sin ejecución en el semestre.', false);

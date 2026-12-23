@@ -664,7 +664,7 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(40,$annual['indicators']['compliance_rate']);
         self::assertCount(12,$annual['monthly']);
         $annualPage=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>0]))->assertOk()->assertSee('Cumplimiento a tiempo')->assertSee('40%')->assertSee('Detalle por mes');
-        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ejecutadas de las previstas');
+        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ver ejecutadas de las previstas');
         foreach (['activos','no_exigibles','required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'] as $type) {
             $annualPage->assertSee('href="'.e(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>$type])).'"',false);
         }
@@ -691,6 +691,44 @@ final class SgiPlanningTest extends TestCase
         $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertForbidden();
         Auth::logout();
         $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>2,'tipo'=>'late']))->assertRedirect(route('login.form'));
+        $this->travelBack();
+    }
+
+    public function test_sgi_dashboard_prioritizes_selected_period_and_links_to_its_detail(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $service=$this->service();
+        foreach (['2026-12-01','2026-12-05','2026-12-10','2026-12-14','2026-12-15','2026-12-16','2026-12-17'] as $i=>$date) {
+            $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1,'name'=>'Activo '.($i+1)]));
+            $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-01-01',
+                'rule'=>['mode'=>'dates','dates'=>[$date]]]));
+        }
+        $upcoming=collect($service->upcoming(Auth::guard(),'2026-12-14'))->keyBy('scheduled_end');
+        $service->program(Auth::guard(),$upcoming['2026-12-05']->occurrence_key,1,'2026-12-14');
+        $done=$service->program(Auth::guard(),$upcoming['2026-12-17']->occurrence_key,1,'2026-12-14');
+        $service->executeSchedule(Auth::guard(),['schedule_id'=>$done,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Prueba']);
+        $before=DB::table('sgi_planning_audit')->count();
+        $response=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>12]))->assertOk()
+            ->assertSee('Intervenciones por atender')->assertSee('Actividad reciente')->assertDontSee('sgi-distribution-chart',false)
+            ->assertSee('Vencida · Programada')->assertDontSee('Seguimiento de las intervenciones SGI');
+        $response->assertViewHas('report',function ($report) use ($upcoming) {
+            $rows=$report['priority'];
+            return count($rows)===5 && array_column($rows,'end')===['2026-12-01','2026-12-05','2026-12-10','2026-12-14','2026-12-15']
+                && $rows[1]['type']==='programmed' && $rows[1]['overdue'] && !$rows[3]['overdue']
+                && $rows[1]['key']===$upcoming['2026-12-05']->occurrence_key;
+        });
+        $key=$upcoming['2026-12-05']->occurrence_key;
+        $link=route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'programmed','page'=>1]).'#intervencion-'.sha1($key);
+        $response->assertSee('href="'.e($link).'"',false);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>12,'tipo'=>'programmed','page'=>1]))->assertOk()
+            ->assertSee('id="intervencion-'.sha1($key).'"',false)->assertSee('Activo 2');
+        $this->get(route('sgi.dashboard',['anio'=>2027,'mes'=>1]))->assertOk()
+            ->assertViewHas('report',fn ($report)=>$report['priority']===[])->assertSee('No hay intervenciones pendientes en este período.');
+        $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2,'mes'=>'']))->assertOk()
+            ->assertViewHas('report',fn ($report)=>$report['month']===null && $report['from']==='2026-07-01')
+            ->assertSee('name="semestre" value="2"',false)->assertSee('Segundo semestre');
+        self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        self::assertSame(2,DB::table('sgi_schedules')->count());
         $this->travelBack();
     }
 
@@ -1192,11 +1230,12 @@ final class SgiPlanningTest extends TestCase
             'rule'=>['mode'=>'dates','dates'=>['2026-11-30','2026-12-21','2026-12-15','2027-01-15']]]));
         $before=DB::table('sgi_planning_audit')->count();
         $this->get(route('sgi.upcoming'))->assertOk()->assertSee('Mes previsto')->assertSee('Noviembre 2026',false)
-            ->assertSee('15/12/2026')->assertSee('21/12/2026')->assertDontSee('30/11/2026')->assertSee('SGI-');
+            ->assertSee('15/12/2026')->assertSee('21/12/2026')->assertDontSee('30/11/2026')->assertDontSee('SGI-');
         $response=$this->get(route('sgi.upcoming',['mes'=>'2027-01','q'=>'EQ-1']))->assertOk()
             ->assertSee('15/01/2027')->assertDontSee('15/12/2026')->assertSee('name="mes" value="2027-01"',false);
         $response->assertViewHas('rows',fn ($rows)=>$rows->total()===1);
-        $this->get(route('sgi.upcoming',['mes'=>'2026-11']))->assertOk()->assertSee('30/11/2026')->assertSee('Vencida');
+        $this->get(route('sgi.upcoming',['mes'=>'2026-11']))->assertOk()->assertSee('30/11/2026')->assertSee('Vencida')
+            ->assertDontSee('Selecciona su mes para revisarlas.');
         $this->get(route('sgi.upcoming',['mes'=>'2027-02']))->assertOk()->assertSee('No hay intervenciones por programar para los filtros');
         $this->get(route('sgi.upcoming',['mes'=>'todos','q'=>'EQ-1']))->assertOk()
             ->assertSee('30/11/2026')->assertSee('15/12/2026')->assertSee('15/01/2027')

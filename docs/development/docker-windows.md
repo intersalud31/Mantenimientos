@@ -58,7 +58,7 @@ InnoDB, pero no hace atomicos los cambios de archivos concurrentes.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Backup-Docker.ps1 -Destination D:\Respaldos\Mantenimientos-2026-12-10
 ```
 
-La carpeta destino debe ser nueva. Contiene database.sql, evidence.tar.gz,
+La carpeta destino debe ser nueva. Contiene database.sql, evidence.tar.gz, sgi-evidence.tar.gz,
 inventory.json, missing-evidence.json y hashes.json. Guardar cifrada y fuera del
 repositorio; contiene datos personales y hashes de autenticacion. Copiar el bundle
 completo mediante un canal seguro al otro computador. Los hashes detectan cambios
@@ -76,6 +76,12 @@ usa el usuario limitado a esa BD, rechaza tablas existentes y no reemplaza archi
 Compara conteos y hashes logicos de todas las tablas. Un respaldo con documentos
 ya ausentes sigue teniendolos ausentes: missing-evidence.json conserva id y ruta
 para su busqueda. No cambiar las referencias ni generar PDFs sustitutivos.
+El inventario incluye referencias SGI vigentes y revertidas, su disponibilidad y
+una huella de los archivos. La copia SGI se contrasta con ese inventario antes de
+declarar creado el respaldo y despues de restaurar. Los respaldos anteriores sin
+sgi-evidence.tar.gz no incluyen constancias privadas SGI; restaurarlos muestra un
+aviso y no acredita su recuperacion. Mantener detenidas las escrituras durante
+todo el proceso: el volcado SQL y los archivos no forman una captura atomica.
 
 Si el receptor ya tiene datos, NO borrar ni sobrescribir: primero respaldar su
 estado y crear otro proyecto/puerto para recuperar y comparar. Se puede seleccionar

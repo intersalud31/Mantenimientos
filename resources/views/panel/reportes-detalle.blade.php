@@ -87,9 +87,8 @@
             <div class="panel-card-header">
                 <div class="panel-title-block">
                     <h2 class="panel-section-title">{{ $sectionTitle ?? 'Registros del indicador' }}</h2>
-                    <p class="muted panel-section-subtitle">{{ $sectionSubtitle ?? ('Total: ' . ($total ?? 0)) }}</p>
-                    @if (!empty($sectionMeta ?? ''))
-                        <p class="muted panel-section-subtitle">{{ $sectionMeta }}</p>
+                    @if (!empty($sectionSubtitle) && !\Illuminate\Support\Str::startsWith($sectionSubtitle, 'Total:'))
+                        <p class="muted panel-section-subtitle">{{ $sectionSubtitle }}</p>
                     @endif
                 </div>
             </div>
@@ -139,22 +138,17 @@
                 </table>
             </div>
 
-            <nav role="navigation" class="pager" aria-label="Paginación del detalle">
-                @if ($paginaActual > 1)
-                    <a class="btn-link" href="{{ route($routeName, array_merge($periodoQuery, [
+            <x-panel.pagination :total="$total ?? 0" :current="$paginaActual" :per-page="$porPaginaActual" :count="count($items)" :last="$totalPaginasDetalle"
+                :previous-url="$paginaActual > 1 ? route($routeName, array_merge($periodoQuery, [
                         $searchName => $busquedaActual,
                         $pageName => $paginaActual - 1,
                         $perPageName => $porPaginaActual,
-                    ])) . '#dashboard-detalle-listado' }}">Anterior</a>
-                @endif
-                @if ($paginaActual < $totalPaginasDetalle)
-                    <a class="btn-link" href="{{ route($routeName, array_merge($periodoQuery, [
+                    ])).'#dashboard-detalle-listado' : null"
+                :next-url="$paginaActual < $totalPaginasDetalle ? route($routeName, array_merge($periodoQuery, [
                         $searchName => $busquedaActual,
                         $pageName => $paginaActual + 1,
                         $perPageName => $porPaginaActual,
-                    ])) . '#dashboard-detalle-listado' }}">Siguiente</a>
-                @endif
-            </nav>
+                    ])).'#dashboard-detalle-listado' : null" label="Paginación del detalle" />
         </section>
     </main>
 </body>

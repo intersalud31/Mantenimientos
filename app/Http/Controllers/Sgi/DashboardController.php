@@ -35,8 +35,7 @@ final class DashboardController extends Controller
         } else {
             $items = $report['indicatorDetails'][$type];
         }
-        usort($items, static fn ($a,$b) => [$a['end'] ?? '', $a['snapshot']['element']['name'] ?? '', $a['key'] ?? '']
-            <=> [$b['end'] ?? '', $b['snapshot']['element']['name'] ?? '', $b['key'] ?? '']);
+        usort($items, \App\Services\Sgi\SemesterDashboardService::compareDetails(...));
         $totalQuantity = array_sum(array_column($items, 'quantity'));
         $page = (int) ($input['page'] ?? 1);
         $rows = new LengthAwarePaginator(array_slice($items, ($page-1)*20, 20), count($items), 20, $page,
@@ -59,7 +58,7 @@ final class DashboardController extends Controller
         $data = $dashboard->overview($guard, now('America/Bogota')->format('Y-m-d'), $status, $search);
         $today = now('America/Bogota');
         try {
-            $month = array_key_exists('mes', $input) ? (int) $input['mes'] : (array_key_exists('semestre', $input) ? null : $today->month);
+            $month = isset($input['mes']) ? (int) $input['mes'] : (isset($input['semestre']) ? null : $today->month);
             $report = $semesterDashboard->summary($guard, (int) ($input['anio'] ?? $today->year), (int) ($input['semestre'] ?? 0), $month);
         } catch (\InvalidArgumentException|\OverflowException $error) {
             throw \Illuminate\Validation\ValidationException::withMessages(['anio'=>'No se puede calcular ese periodo dentro de los límites de generación SGI. Selecciona un periodo más cercano.']);
