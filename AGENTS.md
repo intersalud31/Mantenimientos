@@ -27,7 +27,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 - No modifiques datos reales, migraciones, seeders o rollbacks sin autorizacion expresa cuando la tarea los requiera.
 - No hagas `git add`, commit ni push sin autorizacion.
 - Si el alcance entra en conflicto con cambios pendientes, deten el trabajo y consulta.
-- No ejecutes comandos Git destructivos, despliegues, restauraciones ni operaciones externas con efectos sin autorizacion expresa. No descartes trabajo ajeno.
+- Aplica los cambios autorizados en la aplicacion local habitual al terminarlos y verifica que esten disponibles. Esta autorizacion permanente cubre actualizar el codigo y las vistas locales; las migraciones, los cambios de datos, las restauraciones y las publicaciones externas mantienen sus requisitos de autorizacion y proteccion. No ejecutes comandos Git destructivos ni descartes trabajo ajeno.
 - No elimines funcionalidades ni cambies reglas de negocio por suposicion. No hagas refactors masivos ni agregues dependencias sin justificar necesidad, compatibilidad y seguridad, y obtener autorizacion.
 - No ocultes errores ni debilites controles para hacer funcionar una caracteristica. No alteres pruebas solo para obtener resultados exitosos.
 
