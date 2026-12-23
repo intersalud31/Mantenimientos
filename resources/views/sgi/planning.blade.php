@@ -9,10 +9,11 @@
 @php
     $r = $editRule;
 @endphp
-<section class="card" id="elements"><h2>Equipos y activos</h2>
+<div id="elements">
+<section class="card"><h2>Equipos y activos</h2>
     <div class="sgi-scroll-proxy" data-sgi-scroll-proxy hidden aria-hidden="true"><div></div></div>
     <div class="sgi-scroll" role="region" aria-label="Equipos y activos del cronograma" tabindex="0"><table class="sgi-schedule"><thead><tr><th scope="col" class="table-row-number">N.&#186;</th><th>Equipo/ Activo</th><th>Área / Proceso</th><th>Ubicación / Modalidad</th><th>Cantidad</th><th>Mantenimiento / Inspección</th><th>Proceso responsable</th><th>Proveedor / Personal</th><th>Frecuencia</th><th>Acción</th></tr></thead><tbody>
-    @forelse($displayRows as $display)
+    @forelse(collect($displayRows)->filter(fn ($display) => $display['row']['element']->mode !== 'space') as $display)
         @php
             $row = $display['row'];
             $element = $row['element'];
@@ -27,10 +28,9 @@
                     $elementActions = [];
                     foreach ($display['members'] as $member) {
                         $memberElement=$member['element']; $memberPlan=$member['plan'];
-                        $suffix=count($display['members']) > 1 ? ' SGI-'.str_pad((string)$memberElement->id,6,'0',STR_PAD_LEFT) : '';
-                        $elementActions[]=['label'=>'Ver detalle'.$suffix,'href'=>route('sgi.spaces.element',$memberElement->id)];
+                        $elementActions[]=['label'=>'Ver detalle','href'=>route('sgi.spaces.element',$memberElement->id)];
                         if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
-                            $elementActions[]=['label'=>'Editar'.$suffix,'href'=>route('sgi.index',$memberPlan ? ['plan_edit'=>$memberPlan->id] : ['element_edit'=>$memberElement->id]).'#element-form'];
+                            $elementActions[]=['label'=>'Editar','href'=>route('sgi.index',$memberPlan ? ['plan_edit'=>$memberPlan->id] : ['element_edit'=>$memberElement->id]).'#element-form'];
                         }
                     }
                 @endphp
@@ -39,6 +39,28 @@
     @empty<tr><td colspan="10">No hay equipos o activos registrados.</td></tr>@endforelse
     </tbody></table></div>
 </section>
+<section class="card"><h2>Mantenimientos e inspecciones de ubicaciones</h2>
+    <div class="sgi-scroll-proxy" data-sgi-scroll-proxy hidden aria-hidden="true"><div></div></div>
+    <div class="sgi-scroll" role="region" aria-label="Intervenciones de ubicaciones" tabindex="0">
+        <table class="sgi-schedule"><thead><tr><th scope="col" class="table-row-number">N.&#186;</th><th>Actividad</th><th>Lugar de la actividad</th><th>Ubicación / Modalidad</th><th>Intervención</th><th>Proceso responsable</th><th>Proveedor / Personal</th><th>Frecuencia</th><th>Acción</th></tr></thead><tbody>
+        @forelse(collect($displayRows)->filter(fn ($display) => $display['row']['element']->mode === 'space') as $display)
+            @php
+                $row=$display['row']; $element=$row['element']; $plan=$row['plan'];
+                $locationActions=[['label'=>'Ver detalle','href'=>route('sgi.spaces.element',$element->id)]];
+                if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                    $locationActions[]=['label'=>'Editar','href'=>route('sgi.index',$plan ? ['plan_edit'=>$plan->id] : ['element_edit'=>$element->id]).'#element-form'];
+                }
+            @endphp
+            <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ $element->name }} @if(!$element->active)<span class="mini">(Inactivo)</span>@endif</td>
+                <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td>
+                <td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan?->intervention] ?? $plan?->intervention ?? 'Sin plan' }}</td>
+                <td>{{ $plan?->responsible_process ?? 'Sin registrar' }}</td><td>{{ $plan?->provider_personnel ?? 'Sin registrar' }}</td><td>{{ $row['frequency'] }} @if($plan && !$plan->active)<span>Plan inactivo</span>@endif</td>
+                <td><x-panel.action-menu menu-id="sgi-location-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones de la actividad" :actions="$locationActions" /></td></tr>
+        @empty<tr><td colspan="9">No hay actividades de ubicaciones registradas.</td></tr>@endforelse
+        </tbody></table>
+    </div>
+</section>
+</div>
 @can('sgi.plan')
 @include('sgi.partials.schedule-create-modal')
 @include('sgi.partials.asset-modal')

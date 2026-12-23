@@ -61,3 +61,7 @@ y se identifican para revisión.
 La migración de ciclo individual no se ha aplicado a la base habitual. Las
 pruebas deben ejecutarse en un entorno aislado; la aplicación definitiva a la
 base compartida requiere una autorización posterior específica.
+
+## Fecha de referencia al registrar desde Cronograma
+
+El alta permite declarar fecha de compra, último mantenimiento o primera fecha prevista. La fecha se guarda como anclaje del plan y su significado en `reference_kind` dentro de la regla; no se crea una ejecución histórica. Para intervalos, compra y último mantenimiento generan la próxima fecha después de un intervalo; la primera fecha prevista se conserva como primera ocurrencia. Los calendarios mantienen sus periodos existentes. Las fechas históricas declaradas no pueden estar en el futuro. Esta información se registra por plan y no constituye todavía un catálogo independiente de fechas de compra del activo. Los planes anteriores conservan su comportamiento.

@@ -18,15 +18,6 @@
             ['label'=>'Ver detalle','href'=>route('sgi.elements.observations',['id'=>$row->snapshot['element']['id'],'execution'=>$row->id])],
             ['label'=>'Historial del activo','href'=>route('sgi.elements.observations',$row->snapshot['element']['id'])],
         ]" />
-    @can('sgi.reverse')
-    @if(!$row->reversed_at && isset($row->snapshot['cycle_window']))
-    <form method="POST" action="{{ route('sgi.reverse',$row->id) }}" onsubmit="return confirm('¿Revertir esta ejecución?');">
-        @csrf
-        <label>Motivo de reversión <input name="reason" required maxlength="1000"></label>
-        <button type="submit" class="btn btn-ghost">Revertir</button>
-    </form>
-    @endif
-    @endcan
 </td></tr>
 @empty<tr><td class="muted panel-table-empty" colspan="9">No hay ejecuciones registradas para esta consulta.</td></tr>@endforelse
 </tbody></table></div>@if($rows->hasPages())<nav class="sgi-actions" aria-label="Páginas de ejecutados">@if($rows->previousPageUrl())<a href="{{ $rows->previousPageUrl() }}">Anterior</a>@endif @if($rows->nextPageUrl())<a href="{{ $rows->nextPageUrl() }}">Siguiente</a>@endif</nav>@endif</div></section>

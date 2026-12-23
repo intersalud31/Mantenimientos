@@ -28,7 +28,7 @@ final class PlanningOptions
 
     public static function frequency(array $rule): string
     {
-        unset($rule['start_is_first']);
+        unset($rule['start_is_first'], $rule['reference_kind']);
         foreach (self::PRESETS as $key=>$preset) {
             if ($rule == $preset) return $key;
         }

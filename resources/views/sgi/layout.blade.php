@@ -211,36 +211,37 @@ document.addEventListener('submit', async function (event) {
     } finally {delete form.dataset.saving; buttons.forEach(button => button.disabled = false);}
 });
 (() => {
-    const proxy=document.querySelector('[data-sgi-scroll-proxy]');
-    const content=document.querySelector('.sgi-scroll:has(.sgi-schedule)');
-    const table=content?.querySelector('.sgi-schedule');
-    if (!proxy || !content || !table) return;
-    const spacer=proxy.firstElementChild;
-    let syncing=false, frame=0;
-    const sync=(source,target) => {
-        if (syncing) return;
-        syncing=true; target.scrollLeft=source.scrollLeft; syncing=false;
-    };
+    let frame=0;
     const update=() => {
         cancelAnimationFrame(frame);
         frame=requestAnimationFrame(() => {
-            const overflow=content.scrollWidth>content.clientWidth+1;
-            const rect=content.getBoundingClientRect();
-            const visible=overflow && rect.bottom>0 && rect.top<innerHeight;
-            proxy.hidden=!visible;
-            if (!visible) return;
-            spacer.style.width=content.scrollWidth+'px';
-            proxy.style.setProperty('--sgi-scroll-left',rect.left+'px');
-            proxy.style.setProperty('--sgi-scroll-width',rect.width+'px');
-            if (Math.abs(proxy.scrollLeft-content.scrollLeft)>1) proxy.scrollLeft=content.scrollLeft;
+            document.querySelectorAll('[data-sgi-scroll-proxy]').forEach(proxy => {
+                const content=proxy.nextElementSibling;
+                if (!content || !content.matches('.sgi-scroll')) return;
+                const rect=content.getBoundingClientRect();
+                const visible=content.scrollWidth>content.clientWidth+1 && rect.top<innerHeight-24 && rect.bottom>innerHeight;
+                proxy.hidden=!visible;
+                if (!visible) return;
+                proxy.firstElementChild.style.width=content.scrollWidth+'px';
+                proxy.style.setProperty('--sgi-scroll-left',rect.left+'px');
+                proxy.style.setProperty('--sgi-scroll-width',rect.width+'px');
+                if (Math.abs(proxy.scrollLeft-content.scrollLeft)>1) proxy.scrollLeft=content.scrollLeft;
+            });
         });
     };
-    proxy.addEventListener('scroll',()=>sync(proxy,content),{passive:true});
-    content.addEventListener('scroll',()=>sync(content,proxy),{passive:true});
+    document.addEventListener('scroll', event => {
+        const target=event.target;
+        if (target instanceof Element && target.matches('[data-sgi-scroll-proxy]')) {
+            const content=target.nextElementSibling;
+            if (content?.matches('.sgi-scroll') && content.scrollLeft!==target.scrollLeft) content.scrollLeft=target.scrollLeft;
+        } else if (target instanceof Element && target.matches('.sgi-scroll')) {
+            const proxy=target.previousElementSibling;
+            if (proxy?.matches('[data-sgi-scroll-proxy]') && proxy.scrollLeft!==target.scrollLeft) proxy.scrollLeft=target.scrollLeft;
+        }
+    }, true);
     window.addEventListener('scroll',update,{passive:true});
     window.addEventListener('resize',update,{passive:true});
-    new ResizeObserver(update).observe(content);
-    new ResizeObserver(update).observe(table);
+    document.addEventListener('panel:users-updated',update);
     update();
 })();
 </script>

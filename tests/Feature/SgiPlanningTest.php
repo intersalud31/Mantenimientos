@@ -57,7 +57,43 @@ final class SgiPlanningTest extends TestCase
         self::assertSame('2026-12-01',$rows[0]->scheduled_start);
         self::assertSame('2026-12-01',$rows[2]->scheduled_start);
         self::assertSame(0,DB::table('sgi_schedules')->count());
-        $this->get(route('sgi.index'))->assertOk()->assertSee('data-schedule-create-open',false);
+        $this->get(route('sgi.index'))->assertOk()->assertSee('data-schedule-create-open',false)
+            ->assertSee('Último mantenimiento o inspección')->assertDontSee('value="first_due"',false);
+    }
+
+    public function test_schedule_create_reference_date_calculates_next_due_without_inventing_execution(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-22 10:00:00','America/Bogota'));
+        foreach (['purchase','last_maintenance'] as $kind) {
+            $input=['scope'=>'schedule-create','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+                'entry_kind'=>'units','unit_count'=>1,'name'=>'Equipo '.$kind,'intervention'=>'M Preventivo',
+                'frequency'=>'quarterly','anchor'=>'2026-12-01','reference_kind'=>$kind,'document_policy'=>'optional'];
+            $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
+        }
+        $rows=$this->service()->upcoming(Auth::guard(),'2026-12-22');
+        self::assertCount(2,$rows);
+        foreach ($rows as $row) self::assertSame('2027-03-01',$row->scheduled_start);
+        self::assertSame(0,DB::table('sgi_executions')->count());
+        self::assertSame(['purchase','last_maintenance'],DB::table('sgi_plans')->orderBy('id')->get()->map(fn ($plan)=>json_decode($plan->rule,true)['reference_kind'])->all());
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid(); $input['anchor']='2027-01-01';
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasErrors('anchor');
+        self::assertSame(2,DB::table('sgi_elements')->count());
+        $this->travelBack();
+    }
+
+    public function test_schedule_create_rejects_corrective_and_location_types_for_equipment(): void
+    {
+        $input=['scope'=>'schedule-create','request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'entry_kind'=>'units','unit_count'=>1,'name'=>'Equipo de prueba','frequency'=>'monthly',
+            'anchor'=>'2026-01-01','reference_kind'=>'purchase','document_policy'=>'optional'];
+        foreach (['M Correctivo','Mantenimiento de la ubicación'] as $intervention) {
+            $this->post(route('sgi.schedule.save'),$input+['intervention'=>$intervention])->assertSessionHasErrors('intervention');
+        }
+        self::assertSame(0,DB::table('sgi_elements')->count());
+        $response=$this->get(route('sgi.index'))->assertOk();
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(0,$xpath->query('//div[@data-schedule-create-modal]//select[@name="intervention"]/option[@value="M Correctivo"]')->length);
+        self::assertSame(0,$xpath->query('//div[@data-schedule-create-modal]//select[@name="intervention"]/option[@value="Mantenimiento de la ubicación"]')->length);
     }
 
     public function test_schedule_create_empty_codes_invalid_plan_and_authorization(): void
@@ -147,7 +183,7 @@ final class SgiPlanningTest extends TestCase
     public function test_location_activity_form_saves_observation_and_is_not_counted_as_physical_inventory(): void
     {
         $space=$this->newSpace('Sala de pintura');
-        $input=array_replace($this->spaceInput($space),['scope'=>'space','entry_kind'=>'intervention','unit_count'=>1,
+        $input=array_replace($this->spaceInput($space),['scope'=>'schedule-create','space_id'=>$space,'entry_kind'=>'intervention','unit_count'=>1,
             'name'=>'Pintura','frequency'=>'annual','anchor'=>'2026-12-18','location_observations'=>'Revisar paredes',
             'plan_version'=>0,'plan_active'=>1,'document_policy'=>'optional']);
         $this->post(route('sgi.schedule.save'),$input)->assertRedirect()->assertSessionHasNoErrors();
@@ -156,6 +192,58 @@ final class SgiPlanningTest extends TestCase
         self::assertSame('Mantenimiento de la ubicación',DB::table('sgi_plans')->where('element_id',$element->id)->value('intervention'));
         self::assertSame('Revisar paredes',DB::table('sgi_element_notes')->where('element_id',$element->id)->value('body'));
         self::assertSame(0,app(\App\Services\Sgi\SemesterDashboardService::class)->summary(Auth::guard(),2027,2)['totals']['active_elements']);
+    }
+
+    public function test_schedule_separates_location_interventions_and_filters_both_tables(): void
+    {
+        $space=$this->newSpace('Oficina prueba');
+        $equipment=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1,'name'=>'Aire prueba']))[0];
+        $location=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura prueba']))[0];
+        $response=$this->get(route('sgi.index'))->assertOk()->assertSee('Mantenimientos e inspecciones de ubicaciones');
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(1,$xpath->query('(//table)[1]//td[contains(text(),"Aire prueba")]')->length);
+        self::assertSame(0,$xpath->query('(//table)[1]//td[contains(text(),"Pintura prueba")]')->length);
+        self::assertSame(1,$xpath->query('(//table)[2]//td[contains(text(),"Pintura prueba")]')->length);
+        $response->assertSee(route('sgi.spaces.element',$equipment))->assertSee(route('sgi.spaces.element',$location));
+        $this->get(route('sgi.index',['q'=>'Pintura prueba']))->assertOk()->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && $rows[0]['row']['element']->name==='Pintura prueba');
+    }
+
+    public function test_location_inventory_separates_activities_from_equipment(): void
+    {
+        $space=$this->newSpace('Archivo');
+        $equipment=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1,'name'=>'Equipo prueba']))[0];
+        $activity=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['request_id'=>(string)\Illuminate\Support\Str::uuid(),
+            'entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura prueba']))[0];
+        $response=$this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Sin plan')
+            ->assertSee(route('sgi.index',['element_edit'=>$activity]),false);
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(1,$xpath->query('(//table)[1]//td[contains(text(),"Equipo prueba")]')->length);
+        self::assertSame(0,$xpath->query('(//table)[1]//td[contains(text(),"Pintura prueba")]')->length);
+        self::assertSame(1,$xpath->query('(//table)[2]//td[contains(text(),"Pintura prueba")]')->length);
+        $this->get(route('sgi.spaces.show',[$space,'q'=>'Pintura prueba']))->assertOk()
+            ->assertViewHas('spaceElements',fn($items)=>$items->count()===1 && $items->first()->id===$activity);
+    }
+
+    public function test_location_edit_requires_plan_and_sets_intervention_automatically(): void
+    {
+        $space=$this->newSpace('Archivo');
+        $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura']))[0];
+        DB::table('sgi_elements')->where('id',$id)->update(['code'=>'LEGACY-CODE']);
+        $response=$this->get(route('sgi.index',['element_edit'=>$id]))->assertOk();
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(0,$xpath->query('//div[@data-user-create-modal]//input[@name="with_plan"]')->length);
+        self::assertSame(0,$xpath->query('//div[@data-user-create-modal]//select[@name="intervention"]')->length);
+        self::assertSame(0,$xpath->query('//div[@data-user-create-modal]//input[@name="code"]')->length);
+        self::assertSame('row',$xpath->query('//div[@data-user-create-modal]//input[@name="scope"]')->item(0)->getAttribute('value'));
+        $input=['scope'=>'row','id'=>$id,'version'=>1,'name'=>'Pintura','active'=>1,'plan_version'=>0,'plan_active'=>1,
+            'frequency'=>'annual','anchor'=>'2026-12-01','document_policy'=>'optional'];
+        $this->post(route('sgi.schedule.save'),array_diff_key($input,['anchor'=>true]))->assertSessionHasErrors();
+        self::assertSame(0,DB::table('sgi_plans')->count());
+        $this->post(route('sgi.schedule.save'),$input)->assertSessionHasNoErrors();
+        self::assertSame('Mantenimiento de la ubicación',DB::table('sgi_plans')->where('element_id',$id)->value('intervention'));
+        self::assertSame('LEGACY-CODE',DB::table('sgi_elements')->where('id',$id)->value('code'));
+        $this->post(route('sgi.schedule.save'),['scope'=>'element','id'=>$id,'version'=>2,'name'=>'Pintura','active'=>1])->assertSessionHasErrors();
     }
 
     public function test_location_maintenance_projects_annually_after_anchor(): void
@@ -174,24 +262,28 @@ final class SgiPlanningTest extends TestCase
     public function test_space_single_form_keeps_equipment_and_location_intervention_distinct(): void
     {
         $space=$this->newSpace('Sala de prueba unificada');
-        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('¿Qué deseas registrar?')->assertSee('Mantenimiento de la ubicación');
-        $input=array_replace($this->spaceInput($space),['scope'=>'space','entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura']);
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Sala de prueba unificada');
+        $this->get(route('sgi.index'))->assertOk()->assertSee('¿Qué deseas registrar?')->assertSee('Mantenimiento de la ubicación');
+        $input=array_replace($this->spaceInput($space),['scope'=>'schedule-create','space_id'=>$space,'entry_kind'=>'intervention',
+            'unit_count'=>1,'name'=>'Pintura','frequency'=>'annual','anchor'=>'2026-12-18','document_policy'=>'optional']);
         $this->post(route('sgi.schedule.save'),$input)->assertRedirect()->assertSessionHasNoErrors();
         self::assertSame('space',DB::table('sgi_elements')->where('name','Pintura')->value('mode'));
-        self::assertSame(0,DB::table('sgi_plans')->count());
+        self::assertSame(1,DB::table('sgi_plans')->count());
     }
 
-    public function test_schedule_consolidates_only_equivalent_individual_assets(): void
+    public function test_schedule_lists_each_individual_asset_with_its_own_actions(): void
     {
-        $space=$this->newSpace('Sala de consolidación');
+        $space=$this->newSpace('Sala de prueba');
         $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>3]));
         foreach ($ids as $id) $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>1]));
-        $response=$this->get(route('sgi.index'))->assertOk()->assertSee('Cantidad');
-        $response->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && count($rows[0]['members'])===3);
-        foreach ($ids as $id) $response->assertSee('SGI-'.str_pad((string)$id,6,'0',STR_PAD_LEFT));
-        $plan=DB::table('sgi_plans')->where('element_id',$ids[0])->first();
-        DB::table('sgi_plans')->where('id',$plan->id)->update(['anchor'=>'2026-02-01']);
-        $this->get(route('sgi.index'))->assertOk()->assertViewHas('displayRows',fn($rows)=>count($rows)===2);
+        $response=$this->get(route('sgi.index'))->assertOk();
+        $response->assertViewHas('displayRows',fn($rows)=>count($rows)===3 && collect($rows)->every(fn($row)=>count($row['members'])===1));
+        foreach ($ids as $id) {
+            $response->assertSee(route('sgi.spaces.element',$id));
+            $plan=DB::table('sgi_plans')->where('element_id',$id)->first();
+            $response->assertSee(route('sgi.index',['plan_edit'=>$plan->id]),false);
+        }
+        $response->assertDontSee('Ver detalle SGI-')->assertDontSee('Editar SGI-');
     }
 
     public function test_added_units_expand_active_plans_once(): void
@@ -271,14 +363,8 @@ final class SgiPlanningTest extends TestCase
     public function test_space_form_adds_equipment_without_requiring_a_plan(): void
     {
         $space=$this->newSpace('Sala sin plan');
-        $response=$this->get(route('sgi.spaces.show',$space))->assertOk();
-        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent());
-        $xpath=new \DOMXPath($dom);
-        self::assertSame('space',$xpath->query('//form[@data-sgi-form]//input[@name="scope"]')->item(0)?->getAttribute('value'));
-        self::assertSame(1,$xpath->query('//fieldset[@data-space-plan-fields][@disabled]')->length);
-        self::assertSame(0,$xpath->query('//input[@data-space-with-plan][@checked]')->length);
-
-        $this->post(route('sgi.schedule.save'),$this->spaceInput($space)+['scope'=>'space'])->assertRedirect(route('sgi.spaces.show',$space))->assertSessionHasNoErrors();
+        $ids=$this->spaces()->addUnits(Auth::guard(),$this->spaceInput($space));
+        self::assertCount(3,$ids);
         self::assertSame(3,DB::table('sgi_elements')->count());
         self::assertSame(0,DB::table('sgi_plans')->count());
         self::assertSame(0,DB::table('sgi_activities')->count());
@@ -290,11 +376,11 @@ final class SgiPlanningTest extends TestCase
         $space=$this->newSpace('Sala opcional');
         $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]))[0];
         $response=$this->get(route('sgi.index',['element_edit'=>$id]))->assertOk()
-            ->assertSee('Cantidad del plan')->assertDontSee('Inventario:');
+            ->assertSee('Editar equipo/activo')->assertDontSee('Inventario:');
         $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent());
         $xpath=new \DOMXPath($dom);
         self::assertSame('element',$xpath->query('//div[@data-user-create-modal]//input[@name="scope"]')->item(0)?->getAttribute('value'));
-        self::assertSame(1,$xpath->query('//div[@data-user-create-modal]//fieldset[@data-space-plan-fields][@disabled]')->length);
+        self::assertSame(1,$xpath->query('//div[@data-user-create-modal]//input[@name="id"]')->length);
 
         $this->post(route('sgi.schedule.save'),['scope'=>'element','id'=>$id,'version'=>1,'name'=>'Equipo sin plan editado','active'=>1])
             ->assertSessionHasNoErrors();
@@ -334,7 +420,7 @@ final class SgiPlanningTest extends TestCase
             'area_process'=>'Oficina CAAS','location'=>'Sede Norte',
         ]));
 
-        $this->get(route('sgi.spaces.index'))->assertOk()->assertSee('1 registros sin espacio asignado');
+        $this->get(route('sgi.spaces.index'))->assertOk()->assertSee('1 elementos sin ubicación asignada');
         $this->get(route('sgi.spaces.show',[0,'q'=>'sede norte']))->assertOk()
             ->assertSee('Oficina CAAS')->assertSee('Sede Norte')->assertSee('Revisar y asignar');
         self::assertSame(0,$this->spaces()->detail(Auth::guard(),0,'otra sede')['spaceElements']->count());
@@ -650,7 +736,7 @@ final class SgiPlanningTest extends TestCase
         self::assertCount(2,$report['rows']);
         self::assertCount(2,$report['recent']);
         $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2]))->assertOk()
-            ->assertSee('Periodo de consulta')->assertSee('50%')->assertSee('Distribución operativa del semestre')->assertSee('Actividad reciente')
+            ->assertSee('Periodo')->assertSee('50%')->assertSee('Estado de las intervenciones')->assertSee('Actividad reciente')
             ->assertSee('reportes-metrics',false)->assertSee('reportes-distribution-chart',false);
         foreach($before as $table=>$values)self::assertSame($values,DB::table($table)->get()->toJson(),$table);
         $this->travelBack();
@@ -746,7 +832,7 @@ final class SgiPlanningTest extends TestCase
         ]));
         $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Sin plan']));
         $report=$this->semesterDashboard();
-        self::assertSame(2,$report['totals']['active_elements']);
+        self::assertSame(4,$report['totals']['active_elements']);
         self::assertSame(1,$report['totals']['not_required']);
         self::assertSame(1,$report['totals']['without_plan']);
         self::assertSame(0,$report['totals']['required']);
@@ -790,8 +876,7 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(['active_plans'=>1,'sin_programar'=>1,'programados'=>0,'ejecutados'=>0],$summary['totals']);
         self::assertSame(['upcoming'=>2,'programmed'=>0,'executed'=>0],$summary['activities']);
         foreach($before as $table=>$values) self::assertSame($values,DB::table($table)->get()->toJson(),$table);
-        $this->get(route('sgi.dashboard'))->assertOk()->assertSee('Dashboard SGI')->assertSee('Detalle de planes')
-            ->assertSee('data-plan-count="sin_programar"',false);
+        $this->get(route('sgi.dashboard'))->assertOk()->assertSee('Resumen de intervenciones')->assertSee('Actividad reciente');
     }
 
     public function test_dashboard_tracks_programming_execution_and_repeated_plan_without_double_counting(): void
@@ -837,9 +922,9 @@ final class SgiPlanningTest extends TestCase
             $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),['anchor'=>'2026-12-14']));
         }
         $this->get(route('sgi.dashboard',['estado'=>'sin_programar','q'=>'Equipo','page'=>2]))->assertOk()
-            ->assertSee('21 planes en esta consulta.')->assertViewHas('rows',fn($rows)=>$rows->count()===1);
+            ->assertViewHas('rows',fn($rows)=>$rows->count()===1 && $rows->total()===21);
         $this->get(route('sgi.dashboard',['estado'=>'programados']))->assertOk()->assertViewHas('rows',fn($rows)=>$rows->total()===0);
-        $this->get(route('sgi.dashboard',['q'=>'inexistente']))->assertOk()->assertSee('No hay planes que coincidan');
+        $this->get(route('sgi.dashboard',['q'=>'inexistente']))->assertOk()->assertViewHas('rows',fn($rows)=>$rows->total()===0);
         $this->getJson(route('sgi.dashboard',['estado'=>'invalid']))->assertUnprocessable();
         $this->getJson(route('sgi.dashboard',['page'=>0]))->assertUnprocessable();
         $this->actingAs(User::findOrFail(2));
@@ -907,7 +992,12 @@ final class SgiPlanningTest extends TestCase
             'rule'=>['mode'=>'dates','dates'=>['2026-12-14']]]);
         $plan=$service->savePlan(Auth::guard(),$input);
         $row=$service->upcoming(Auth::guard(),'2026-12-14')[0];
+        $this->get(route('sgi.index',['plan_edit'=>$plan]))->assertOk()->assertViewHas('planDateLocked',false);
         $schedule=$service->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14');
+        $response=$this->get(route('sgi.index',['plan_edit'=>$plan]))->assertOk()->assertViewHas('planDateLocked',true);
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent());
+        $xpath=new \DOMXPath($dom);
+        self::assertSame(1,$xpath->query('//div[@data-user-create-modal]//input[@name="anchor"][@readonly]')->length);
         try { $service->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14'); self::fail('Duplicate schedule accepted.'); }
         catch (\DomainException $e) { self::assertSame(1,DB::table('sgi_schedules')->count()); }
         try { $service->savePlan(Auth::guard(),array_replace($input,['id'=>$plan,'version'=>1,'anchor'=>'2026-12-15'])); self::fail('Scheduled plan changed.'); }
@@ -1011,8 +1101,7 @@ final class SgiPlanningTest extends TestCase
         $cycle=app(\App\Services\Sgi\CycleReconciliation::class)->inspect(Auth::guard(),$plan,'2027-12-31','2027-01-14')['cycle'];
         self::assertTrue($cycle['requires_review']);
         self::assertSame([],$cycle['proposed']);
-        $this->get(route('sgi.upcoming'))->assertOk()->assertSee('Planes pendientes de revisión')
-            ->assertSee('requiere conciliación')->assertSee('Plan '.$plan);
+        $this->get(route('sgi.upcoming'))->assertOk()->assertViewHas('reviewPlans',fn ($rows)=>collect($rows)->contains('plan_id',$plan));
         $pending=collect($service->programmed(Auth::guard(),''))->firstWhere('id',$nextSchedule);
         self::assertNotNull($pending->origin_reversed_at);
         $this->get(route('sgi.programmed'))->assertOk()->assertSee('Requiere revisión: se revirtió la ejecución de origen.');
@@ -1135,10 +1224,10 @@ final class SgiPlanningTest extends TestCase
     public function test_complete_http_flow_adjusts_confirms_and_reads_without_get_writes(): void
     {
         $this->get('/')->assertRedirect(route('sgi.index'));
-        $this->post(route('sgi.elements.save'),$this->element())->assertRedirect();
+        $this->service()->saveElement(Auth::guard(),$this->element());
         $p=$this->plan((int)DB::table('sgi_elements')->value('id')); unset($p['rule']); $p['frequency']='twice_monthly';
         $this->post(route('sgi.plans.save'),$p)->assertRedirect();
-        $this->get('/sgi')->assertOk()->assertSee('Cronograma SGI')->assertSee('Botiquines de prueba')
+        $this->get('/sgi')->assertOk()->assertSee('Cronograma')->assertSee('Botiquines de prueba')
             ->assertSee('Navegación principal')->assertSee('Mantenimiento e inspección SGI')->assertSee('data-app-sidebar-toggle',false)
             ->assertSee('Ocultar opciones')->assertSee('href="'.route('sgi.upcoming').'"',false)
             ->assertDontSee('Notificaciones</span>',false)->assertDontSee('Módulo TI</strong>',false);

@@ -14,7 +14,6 @@
 <label data-create-count-label>Cantidad de equipos<input type="number" name="unit_count" value="1" min="1" max="100" required></label>
 </div>
 <details><summary>Códigos de activo (opcionales)</summary><p class="mini">Puedes dejarlos vacíos y asignarlos posteriormente. Cada equipo tendrá su identificador SGI.</p><div class="sgi-grid" data-unit-codes></div></details>
-<label>Observaciones<textarea name="location_observations" maxlength="16000"></textarea></label>
 @include('sgi.plan-fields',['includeElement'=>false,'quantityField'=>'plan_quantity','planActiveField'=>'plan_active','firstDate'=>true])
 <div class="sgi-actions"><button type="submit" class="btn btn-primary">Guardar equipo/activo</button></div>
 </form></div></div>

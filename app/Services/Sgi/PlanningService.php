@@ -15,6 +15,13 @@ final class PlanningService
 {
     public function __construct(private readonly Connection $db, private readonly SgiAccess $access) {}
 
+    public function planHasCommitments(Guard $guard, int $planId): bool
+    {
+        return $this->access->authorized($guard, 'sgi.read', fn () =>
+            $this->db->table('sgi_activity_context')->where('plan_id', $planId)->exists()
+            || $this->db->table('sgi_schedules')->where('plan_id', $planId)->exists());
+    }
+
     public function catalog(Guard $guard): array
     {
         return $this->access->authorized($guard, 'sgi.read', function () {
@@ -65,7 +72,7 @@ final class PlanningService
             if ($old && $this->db->table('sgi_plans')->where('element_id',$old->id)->where('quantity','>', $v['quantity'])->exists()) {
                 throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes.');
             }
-            $values = ['space_id'=>$spaceId,'name'=>$v['name'],'code'=>$v['code'] ?? null,'mode'=>$v['mode'],'quantity'=>(int)$v['quantity'],
+            $values = ['space_id'=>$spaceId,'name'=>$v['name'],'code'=>array_key_exists('code',$v) ? $v['code'] : $old?->code,'mode'=>$v['mode'],'quantity'=>(int)$v['quantity'],
                 'area_process'=>array_key_exists('area_process',$v) ? $v['area_process'] : $old?->area_process,
                 'location'=>array_key_exists('location',$v) ? $v['location'] : $old?->location,
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
@@ -98,6 +105,9 @@ final class PlanningService
             $plan=array_merge($input,['id'=>$v['plan_id'] ?? null,'version'=>$v['plan_version'],
                 'quantity'=>$v['plan_quantity'] ?? $input['quantity'] ?? null,'active'=>$v['plan_active']]);
             $existingElement=empty($input['id']) ? null : $this->db->table('sgi_elements')->where('id',$input['id'])->first();
+            if (($existingElement->mode ?? null) === 'space') {
+                $plan['intervention']=$old?->intervention ?? 'Mantenimiento de la ubicación';
+            }
             if ($old && $existingElement && isset($input['quantity']) && (int)$input['quantity']<(int)$existingElement->quantity) {
                 $this->savePlan($guard,array_merge($plan,['element_id'=>$existingElement->id]));
                 return $this->saveElement($guard,$input);
@@ -123,12 +133,18 @@ final class PlanningService
         ])->validate();
         $rule = $this->rule($v['rule']);
         if (($v['rule']['start_is_first'] ?? false) === true) $rule['start_is_first'] = true;
+        if (isset($v['rule']['reference_kind'])) {
+            if (!in_array($v['rule']['reference_kind'], ['purchase','last_maintenance','first_due'], true)) throw new DomainException('Fecha de referencia inv?lida.');
+            $rule['reference_kind']=$v['rule']['reference_kind'];
+        }
         // Exercise all calendar months to reject overlapping/clamped periods before saving.
         (new ActivityGenerator())->generate('validation', $v['anchor'], $v['anchor'],
             ActivityGenerator::date($v['anchor'])->modify('+1 year')->format('Y-m-d'), $rule);
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule) {
             $old = empty($v['id']) ? null : $this->db->table('sgi_plans')->where('id',$v['id'])->first();
-            if ($old && (json_decode($old->rule,true)['start_is_first'] ?? false)) $rule['start_is_first']=true;
+            $oldRule=$old ? json_decode($old->rule,true) : [];
+            if ($oldRule['start_is_first'] ?? false) $rule['start_is_first']=true;
+            if (isset($oldRule['reference_kind'])) $rule['reference_kind']=$oldRule['reference_kind'];
             $this->checkVersion($old, $v);
             if (!in_array($v['intervention'],PlanningOptions::INTERVENTIONS,true) && (!$old || $old->intervention!==$v['intervention'])) {
                 throw new DomainException('Seleccione Inspección, M Preventivo o M Correctivo.');

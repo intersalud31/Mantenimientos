@@ -30,17 +30,11 @@ final class PlanningController extends Controller
                 return str_contains(mb_strtolower(implode(' ',[$element->name,$element->code,$element->area_process,$element->location]),'UTF-8'),$needle);
             }));
         }
-        $planCounts=$data['plans']->groupBy('element_id')->map->count();
         $grouped=[];
         foreach ($data['scheduleRows'] as $row) {
             $element=$row['element']; $plan=$row['plan'];
-            $equivalent=$element->mode==='individual' && empty($element->code) && ($planCounts[$element->id] ?? 0)<=1;
-            $key=$equivalent ? json_encode([$element->name,$element->space_id,$element->area_process,$element->location,$element->active,
-                $plan ? [$plan->intervention,$plan->responsible,$plan->responsible_process,$plan->provider_personnel,$plan->quantity,
-                    $plan->anchor,$plan->until,$plan->rule,$plan->document_policy,$plan->active] : null],JSON_THROW_ON_ERROR) : 'element:'.$element->id.':'.($plan?->id ?? 'none');
-            if (!isset($grouped[$key])) $grouped[$key]=['row'=>$row,'members'=>[],'quantity'=>0];
-            $grouped[$key]['members'][]=$row;
-            $grouped[$key]['quantity']+=(int)$element->quantity;
+            $key='element:'.$element->id.':'.($plan?->id ?? 'none');
+            $grouped[$key]=['row'=>$row,'members'=>[$row],'quantity'=>(int)$element->quantity];
         }
         $data['displayRows']=array_values($grouped);
         $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
@@ -54,6 +48,7 @@ final class PlanningController extends Controller
             'activities'=>$this->planning->activities($this->guard,$year,isset($v['month'])?(int)$v['month']:null,isset($v['plan'])?(int)$v['plan']:null),
             'elementEdit'=>$elementEdit,
             'planEdit'=>$planEdit,'editRule'=>$editRule,
+            'planDateLocked'=>$planEdit ? $this->planning->planHasCommitments($this->guard,(int)$planEdit->id) : false,
             'editFrequency'=>$planEdit ? PlanningOptions::frequency($editRule) : 'monthly']);
     }
 
@@ -110,15 +105,27 @@ final class PlanningController extends Controller
         return $this->write(function () use ($request) {
             if ($request->input('scope')==='schedule-create') {
                 $input=$this->planInput($request);
-                $input['rule']['start_is_first']=true;
+                $reference=$request->validate(['reference_kind'=>['nullable','in:purchase,last_maintenance,first_due'],
+                    'anchor'=>['required','date_format:Y-m-d']]);
+                $kind=$reference['reference_kind'] ?? 'first_due';
+                if ($kind !== 'first_due' && $reference['anchor'] > now('America/Bogota')->format('Y-m-d')) {
+                    throw ValidationException::withMessages(['anchor'=>'La fecha de compra o del ?ltimo mantenimiento no puede ser futura.']);
+                }
+                if ($kind === 'first_due') $input['rule']['start_is_first']=true;
+                $input['rule']['reference_kind']=$kind;
                 $input['with_plan']=1;
                 $input['source_space']=$request->input('space_id',0) ?: 0;
                 if ($request->input('entry_kind')==='intervention') { $input['intervention']='Mantenimiento de la ubicación'; $input['unit_count']=1; }
+                elseif (!in_array($input['intervention'] ?? null,['Inspección','M Preventivo'],true)) {
+                    throw ValidationException::withMessages(['intervention'=>'Selecciona una inspección o mantenimiento preventivo.']);
+                }
                 $ids=app(\App\Services\Sgi\SpaceService::class)->addUnits($this->guard,$input);
                 return redirect()->route('sgi.index')->with('success',count($ids).' equipo(s)/activo(s) registrado(s) correctamente.');
             }
             if ($request->input('scope')==='element') {
-                $this->planning->saveElement($this->guard,$this->existingInventoryInput($request->all()));
+                $elementInput=$this->existingInventoryInput($request->all());
+                if ($elementInput['mode']==='space') throw ValidationException::withMessages(['planning'=>'Completa el plan de la actividad.']);
+                $this->planning->saveElement($this->guard,$elementInput);
                 return redirect()->route('sgi.index')->with('success','Activo guardado; sus planes se conservan.');
             }
             $this->planning->saveScheduleRow($this->guard,$this->existingInventoryInput($this->planInput($request)));
