@@ -26,19 +26,21 @@ class UsuarioListVisibilityTest extends TestCase
 
     public function test_inactive_users_remain_explicitly_consultable(): void
     {
-        $this->checkFilter(['estado_usuario' => '0'], null);
+        $this->checkFilter(['estado_usuario' => '0'], 0);
     }
 
     private function checkFilter(array $query, ?int $expected): void
     {
         DB::shouldReceive('connection')->never();
         $repo = Mockery::mock(UsuarioRepository::class);
-        $repo->shouldReceive('listarTodos')->once()->with('', $expected)->andReturn([]);
+        $repo->shouldReceive('listarTodos')->once()->with('', $expected, null)->andReturn([]);
         $repo->shouldReceive('listarAreasActivas')->once()->andReturn([]);
+        $presenter = Mockery::mock(OrigenEquipoPresenter::class);
+        $presenter->shouldReceive('options')->once()->andReturn([]);
         $view = app(PanelController::class)->usuarios(
             Request::create('/panel/usuarios', 'GET', $query),
             $repo,
-            app(OrigenEquipoPresenter::class)
+            $presenter
         );
         $this->assertSame($expected, $view->getData()['estadoUsuarioFiltro']);
         $this->assertSame([], $view->getData()['usuarios']);

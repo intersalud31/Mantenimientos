@@ -89,9 +89,9 @@ class ReportesEquiposNuevosTest extends TestCase
         ]));
 
         $reportes->assertOk();
-        $reportes->assertSee('No exigibles', false);
+        $reportes->assertSee('Equipos no exigibles', false);
         $reportes->assertSee('panel/reportes/equipos-nuevos?anio=' . (int) $periodo['anio'] . '&amp;semestre=' . (int) $periodo['semestre'], false);
-        $reportes->assertDontSee('>Equipos no exigibles<', false);
+        $reportes->assertSee('>Equipos no exigibles<', false);
 
         $response = $this->get(route('panel.reportes.equipos-nuevos', [
             'anio' => (int) $periodo['anio'],

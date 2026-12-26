@@ -58,10 +58,14 @@ final class HeadingPresentationTest extends TestCase
     public function test_topbar_keeps_one_context_title_and_no_identical_subtitle(): void
     {
         $html = view('panel.partials.topbar-saas', [
-            'module'=>'sgi', 'pageTitle'=>'Dashboard SGI', 'pageSubtitle'=>'Dashboard SGI', 'showModuleContext'=>false,
+            'module'=>'sgi', 'pageTitle'=>'Dashboard SGI', 'pageSubtitle'=>'Dashboard SGI', 'showModuleContext'=>true,
         ])->render();
         self::assertStringContainsString('<strong>Dashboard SGI</strong>', $html);
         self::assertStringNotContainsString('<span>Dashboard SGI</span>', $html);
         self::assertStringNotContainsString('app-context-kicker', $html);
+        $hidden = view('panel.partials.topbar-saas', [
+            'module'=>'sgi', 'pageTitle'=>'Dashboard SGI', 'showModuleContext'=>false,
+        ])->render();
+        self::assertStringNotContainsString('<strong>Dashboard SGI</strong>', $hidden);
     }
 }

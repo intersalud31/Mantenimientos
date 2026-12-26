@@ -112,7 +112,6 @@
             <div class="panel-card-header">
                 <div class="panel-title-block">
                     <h2 class="panel-section-title">Equipos no exigibles del semestre vigente</h2>
-                    <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ (int) ($paginaActual ?? 1) }} de {{ (int) ($totalPaginasReporte ?? 1) }}</p>
                 </div>
             </div>
 
@@ -165,26 +164,20 @@
                         </tbody>
                     </table>
                 </div>
+            <x-panel.pagination :total="$total ?? 0" :current="$paginaActual" :per-page="$porPagina ?? 10" :count="count($items ?? [])" :last="$totalPaginasReporte"
+                :previous-url="$paginaActual > 1 ? route('panel.reportes.equipos-nuevos', array_merge($periodoQuery, [
+                        'q_reportes_nuevos' => $busquedaActual,
+                        'motivo_no_exigible' => $motivoActual,
+                        'reportes_nuevos_pagina' => $paginaActual - 1,
+                        'reportes_nuevos_por_pagina' => $porPagina ?? 10,
+                    ])).'#reportes-equipos-nuevos-listado' : null"
+                :next-url="$paginaActual < $totalPaginasReporte ? route('panel.reportes.equipos-nuevos', array_merge($periodoQuery, [
+                        'q_reportes_nuevos' => $busquedaActual,
+                        'motivo_no_exigible' => $motivoActual,
+                        'reportes_nuevos_pagina' => $paginaActual + 1,
+                        'reportes_nuevos_por_pagina' => $porPagina ?? 10,
+                    ])).'#reportes-equipos-nuevos-listado' : null" label="Paginación de equipos no exigibles" />
             </div>
-
-            <nav role="navigation" class="pager" aria-label="Paginación de equipos no exigibles">
-                @if ((int) ($paginaActual ?? 1) > 1)
-                    <a class="btn-link" href="{{ route('panel.reportes.equipos-nuevos', array_merge($periodoQuery, [
-                        'q_reportes_nuevos' => $busquedaActual,
-                        'motivo_no_exigible' => $motivoActual,
-                        'reportes_nuevos_pagina' => ((int) ($paginaActual ?? 1)) - 1,
-                        'reportes_nuevos_por_pagina' => $porPagina ?? 10,
-                    ])) . '#reportes-equipos-nuevos-listado' }}">Anterior</a>
-                @endif
-                @if ((int) ($paginaActual ?? 1) < (int) ($totalPaginasReporte ?? 1))
-                    <a class="btn-link" href="{{ route('panel.reportes.equipos-nuevos', array_merge($periodoQuery, [
-                        'q_reportes_nuevos' => $busquedaActual,
-                        'motivo_no_exigible' => $motivoActual,
-                        'reportes_nuevos_pagina' => ((int) ($paginaActual ?? 1)) + 1,
-                        'reportes_nuevos_por_pagina' => $porPagina ?? 10,
-                    ])) . '#reportes-equipos-nuevos-listado' }}">Siguiente</a>
-                @endif
-            </nav>
         </section>
     </main>
 </body>

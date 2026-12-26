@@ -350,8 +350,9 @@
     @php
         $currentRoute = request()->route()?->getName() ?? 'panel.configuracion';
         $esRutaEstados = $currentRoute === 'panel.configuracion.estados';
-        $mostrarEstados = true;
-        $tituloConfiguracion = 'Gestión de estados';
+        $mostrarTecnicos = in_array($currentRoute, ['panel.configuracion', 'panel.configuracion.tecnicos'], true);
+        $mostrarEstados = !$mostrarTecnicos;
+        $tituloConfiguracion = $mostrarTecnicos ? 'Técnicos' : 'Gestión de estados';
         $subtituloConfiguracion = $esRutaEstados
             ? 'Busca un usuario o equipo, revisa su estado vigente y aplica solo transiciones seguras del semestre actual.'
             : 'Gestión del estado de los mantenimientos.';
@@ -384,7 +385,7 @@
     <main class="wrap state-page">
         <section class="module-header" aria-label="Configuración">
             <div class="module-header-copy">
-                <h1 class="module-header-title">Gestión de estados</h1>
+                <h1 class="module-header-title">{{ $tituloConfiguracion }}</h1>
             </div>
         </section>
 
@@ -397,6 +398,28 @@
         @if (session('panel_error'))
             <section>
                 <div class="notice error">{{ session('panel_error') }}</div>
+            </section>
+        @endif
+
+        @if ($mostrarTecnicos)
+            <section class="card panel-card">
+                <h2 class="panel-section-title">Registrar técnico</h2>
+                <form method="POST" action="{{ route('panel.tecnicos.crear') }}">
+                    @csrf
+                    <input type="hidden" name="return_url" value="{{ request()->fullUrl() }}">
+                    <label for="nombre_tecnico">Nombre del técnico</label>
+                    <input id="nombre_tecnico" type="text" name="nombre_tecnico" maxlength="150" value="{{ old('nombre_tecnico') }}" required>
+                    @error('nombre_tecnico')<span class="field-error">{{ $message }}</span>@enderror
+                    <button class="btn btn-primary" type="submit">Guardar técnico</button>
+                </form>
+            </section>
+            <section class="card panel-card">
+                <h2 class="panel-section-title">Técnicos activos</h2>
+                @forelse ($tecnicosActivos as $tecnico)
+                    <p>{{ $tecnico['nombre'] }}</p>
+                @empty
+                    <p class="muted">Aún no hay técnicos activos.</p>
+                @endforelse
             </section>
         @endif
 

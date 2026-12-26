@@ -21,10 +21,10 @@
             <label>Proveedor / Personal<input name="provider_personnel" maxlength="200" value="{{ old('provider_personnel',$planEdit?->provider_personnel) }}"></label>
             <input type="hidden" name="{{ $quantityField }}" value="{{ $planEdit?->quantity ?? ($includeElement ? 1 : '') }}">
             @if($firstDate ?? false)
-            <label>Fecha de referencia<select name="reference_kind" required><option value="purchase">Fecha de compra</option><option value="last_maintenance">Último mantenimiento o inspección</option></select></label>
-            <label>Fecha<input type="date" name="anchor" required value="{{ old('anchor') }}"></label>
+            <label data-reference-type>Tipo de fecha de referencia<select name="initial_reference_type" required><option value="">Seleccione</option><option value="purchase" @selected(old('initial_reference_type')==='purchase')>Fecha de compra</option><option value="maintenance" @selected(old('initial_reference_type')==='maintenance')>Último mantenimiento o inspección</option></select></label>
+            <label><span data-reference-label>Fecha de compra o último mantenimiento</span><input type="date" name="anchor" required max="{{ now('America/Bogota')->format('Y-m-d') }}" data-reference-today="{{ now('America/Bogota')->format('Y-m-d') }}" value="{{ old('anchor') }}"><span class="mini">La próxima intervención se calcula según la frecuencia.</span></label>
             @else
-            <label>{{ ($editRule['start_is_first'] ?? false) ? 'Primera fecha prevista' : 'Fecha de referencia' }}<input type="date" name="anchor" required @readonly($planDateLocked ?? false) value="{{ old('anchor',$planEdit?->anchor) }}">@if($planDateLocked ?? false)<span class="mini">La fecha está protegida porque el plan tiene actividades registradas.</span>@endif</label>
+            <label>{{ match ($planEdit?->initial_reference_type) { 'purchase'=>'Fecha de compra', 'maintenance'=>'Último mantenimiento', default=>($editRule['start_is_first'] ?? false) ? 'Primera fecha prevista' : 'Fecha de inicio' } }}<input type="date" name="anchor" required @readonly($planDateLocked ?? false) value="{{ old('anchor',$planEdit?->anchor) }}">@unless($editRule['start_is_first'] ?? false)<span class="mini">La primera fecha prevista será al completar la frecuencia desde este inicio. Los periodos empiezan después de esta fecha.</span>@endunless</label>
             @endif
             <input type="hidden" name="until" value="{{ $planEdit?->until }}">
             @php($historicalFrequency=$planEdit && !in_array($editFrequency,['weekly','monthly','bimonthly','quarterly','semiannual','annual','twice_monthly'],true))

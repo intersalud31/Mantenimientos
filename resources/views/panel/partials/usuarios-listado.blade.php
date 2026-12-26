@@ -46,9 +46,7 @@
     <div class="panel-card-header panel-topline-spaced">
         <div class="panel-title-block">
             <h2 class="panel-section-title">Computadores por &aacute;rea</h2>
-        </div>
-        <div class="panel-meta-row">
-            <span class="chip chip--neutral">{{ $totalUsuarios }} computador(es)</span>
+            <p class="muted panel-section-subtitle">{{ $totalUsuarios }} registro(s)</p>
         </div>
     </div>
 
@@ -164,13 +162,14 @@
     </div>
 
     @if (is_object($usuariosObjeto) && method_exists($usuariosObjeto, 'links'))
-        <div class="pager panel-spaced">
-            {{ $usuariosObjeto->appends(array_filter([
+        @php
+            $usuariosObjeto->appends(array_filter([
                 'q_usuarios' => $busquedaActual,
                 'asignacion' => request('asignacion'),
                 'editar_usuario_id' => $editarId ?: null,
                 'estado_usuario' => $estadoUsuarioFiltro,
-            ], static fn ($valor) => $valor !== null && $valor !== ''))->links() }}
-        </div>
+            ], static fn ($valor) => $valor !== null && $valor !== ''));
+        @endphp
+        <x-panel.pagination :paginator="$usuariosObjeto" label="Paginación de computadores" />
     @endif
 </section>

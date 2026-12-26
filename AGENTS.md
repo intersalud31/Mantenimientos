@@ -8,6 +8,8 @@ La arquitectura detallada, la compatibilidad legacy, la seguridad y las decision
 
 Entorno actual declarado por el responsable: desarrollo local, sin produccion ni usuarios operativos. Esto no convierte los datos, historicos o archivos existentes en descartables; verifica de nuevo el contexto si cambia el despliegue.
 
+El responsable autorizo el 23/12/2026 actualizar la aplicacion habitual Docker en 8082 y aplicar sus migraciones pendientes cuando se incorporen cambios. Para `mantenimientos_local_20261211` y su base `mantenimientos_ti_sgi`, esa autorizacion persiste sin nueva confirmacion, siempre que se verifiquen el destino, las precondiciones, la validacion pertinente, un respaldo adecuado de base y evidencias y el plan de recuperacion antes de intervenir. No autoriza seeders, rollbacks destructivos, restauraciones, eliminaciones, ni intervenciones en otros entornos. Ante una precondicion incumplida o riesgo nuevo no resuelto, detenerse y explicarlo.
+
 ## Flujo obligatorio y criterio tecnico
 
 - Confirma la ruta del repositorio y lee este archivo completo antes de cada tarea. Revisa instrucciones de ancestros y `AGENTS.override.md`/`AGENTS.md` aplicables al directorio intervenido; respeta su alcance y la prioridad de instrucciones del entorno.
@@ -24,7 +26,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 - Conserva los cambios existentes del usuario.
 - No borres ni sobrescribas codigo, datos, dumps, backups o carpetas de rescate sin autorizacion.
 - No abras ni reproduzcas secretos de `.env`, `.env.testing` o copias de respaldo.
-- No modifiques datos reales, migraciones, seeders o rollbacks sin autorizacion expresa cuando la tarea los requiera.
+- No modifiques datos reales, migraciones, seeders o rollbacks sin autorizacion expresa. La autorizacion permanente para migraciones de la base habitual esta delimitada en Contexto; no autoriza seeders ni rollbacks.
 - No hagas `git add`, commit ni push sin autorizacion.
 - Conserva los cambios pendientes y resuelve las incompatibilidades dentro del alcance autorizado. Si no puedes conciliarlos sin descartar trabajo ajeno o tomar una decision no autorizada, deten solo la parte afectada y consulta; continua el trabajo independiente que sea seguro.
 - Aplica los cambios autorizados en la aplicacion local habitual al terminarlos y verifica que esten disponibles. Esta autorizacion permanente cubre actualizar el codigo y las vistas locales; las migraciones, los cambios de datos, las restauraciones y las publicaciones externas mantienen sus requisitos de autorizacion y proteccion. No ejecutes comandos Git destructivos ni descartes trabajo ajeno.
@@ -65,7 +67,7 @@ Entorno actual declarado por el responsable: desarrollo local, sin produccion ni
 - Preserva fechas, evidencias, observaciones y estados historicos salvo autorizacion especifica. Conserva aliases y fallback textual de reversiones mientras existan consumidores historicos; no agregues nuevas marcas automaticas a observaciones en flujos migrados.
 - Mantiene atomicos cambio de estado y evento. Evalua concurrencia, bloqueos y precondiciones dentro de la misma transaccion; aplica idempotencia cuando reintentos puedan duplicar efectos. No agregues foreign keys sin revisar tipos y registros huerfanos.
 - Separa consultas de escrituras en cambios nuevos; identifica efectos secundarios de consultas legacy antes de invocarlas, incluso en auditorias. Revisa equivalencia de conteos/listados y rendimiento sin optimizar a ciegas.
-- Cambios reales, migraciones, seeders, rollback y eliminaciones requieren autorizacion expresa, alcance verificable, respaldo y plan de recuperacion adecuados. No ejecutes `migrate:fresh`, `refresh` o `reset` sobre datos reales.
+- Cambios reales, migraciones, seeders, rollback y eliminaciones requieren autorizacion expresa, alcance verificable, respaldo y plan de recuperacion adecuados. Para migraciones de la base habitual aplica la autorizacion permanente de Contexto. No ejecutes `migrate:fresh`, `refresh` o `reset` sobre datos reales.
 - Antes de una restauracion autorizada, inspecciona el SQL (incluidos `USE`, DDL, triggers y rutinas) y usa aislamiento y credenciales que no puedan escribir en la BD activa. No alteres originales; un dump existente no acredita recuperacion probada. Verifica tambien respaldo y correspondencia de evidencias.
 
 ## Validacion

@@ -18,7 +18,7 @@
     @else<p>{{ $row['included'] ? 'Incluida' : 'Excluida' }} · {{ $row['scheduled_start'] }} → {{ $row['scheduled_end'] }}</p>@endif
 </article>
 @empty<p>No hay ocurrencias nuevas. Revise planes vigentes y actividades ya confirmadas.</p>@endforelse
-<nav class="sgi-actions" aria-label="Páginas de propuesta">@if($rows->previousPageUrl())<a href="{{ $rows->previousPageUrl() }}">Anterior</a>@endif<span>Página {{ $rows->currentPage() }}</span>@if($rows->nextPageUrl())<a href="{{ $rows->nextPageUrl() }}">Siguiente</a>@endif</nav>
+<x-panel.pagination :paginator="$rows" label="Paginación de la propuesta" />
 </section>
 @if($proposal->status==='draft' && !$proposal->stale && count($proposal->rows))
 <section class="card"><h2>Confirmar propuesta completa</h2><p>Se crearán todas las ocurrencias incluidas, también las de otras páginas. Los cambios sin guardar en formularios no se confirman.</p>

@@ -19,11 +19,15 @@ class OrigenEquipoPresenterTest extends TestCase
 
     public function test_entrega_opciones_de_formulario_con_valores_internos_intactos(): void
     {
+        $periodicidad = \Mockery::mock(\App\Services\Legacy\PeriodicidadMantenimientoService::class);
+        $periodicidad->shouldReceive('cicloMantenimientoMeses')->once()->andReturn(8);
+        $periodicidad->shouldReceive('primerMantenimientoNuevoMeses')->once()->andReturn(15);
+        $this->instance(\App\Services\Legacy\PeriodicidadMantenimientoService::class, $periodicidad);
         $presenter = app(OrigenEquipoPresenter::class);
 
         $this->assertSame([
-            ['value' => 'normal', 'label' => 'Inventario base'],
-            ['value' => 'nuevo', 'label' => 'Adquisición posterior'],
+            ['value' => 'normal', 'label' => 'Ciclo regular de mantenimiento (cada 8 meses)'],
+            ['value' => 'nuevo', 'label' => 'Primer mantenimiento (15 meses desde la compra)'],
         ], $presenter->options());
     }
 

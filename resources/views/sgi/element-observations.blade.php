@@ -28,7 +28,7 @@
 @endif
 <section class="card panel-card">
     <h2 class="panel-section-title">{{ $execution ? 'Observación de la ejecución' : 'Historial del activo' }}</h2>
-    <p class="muted">{{ $entries->total() }} observaciones · Más recientes primero. Las observaciones de ejecución se consultan desde su registro original.</p>
+    <p class="muted">Más recientes primero. Las observaciones de ejecución se consultan desde su registro original.</p>
     @if($execution)<a class="btn btn-ghost" href="{{ route('sgi.elements.observations', $element->id) }}">Ver todo el historial del activo</a>@endif
     @forelse($entries as $entry)
     <article class="sgi-row" id="{{ $entry->kind }}-{{ $entry->id }}">
@@ -42,6 +42,6 @@
         @if($entry->evidence_path)<a class="btn btn-ghost" href="{{ route('sgi.evidence', $entry->id) }}">Ver constancia PDF</a>@endif
     </article>
     @empty<p class="muted">Este activo todavía no tiene observaciones registradas.</p>@endforelse
-    @if($entries->hasPages())<nav class="sgi-actions" aria-label="Páginas del historial">@if($entries->previousPageUrl())<a href="{{ $entries->previousPageUrl() }}">Anterior</a>@endif @if($entries->nextPageUrl())<a href="{{ $entries->nextPageUrl() }}">Siguiente</a>@endif</nav>@endif
+    <x-panel.pagination :paginator="$entries" label="Paginación del historial" />
 </section>
 @endsection

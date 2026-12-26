@@ -121,7 +121,7 @@ class DashboardIndicadoresAuditablesTest extends TestCase
             'q_realizados' => 'Usuario Hecho Dashboard',
         ]));
         $hechos->assertOk();
-        $hechos->assertSee('Total: 1 | Página 1 de 1', false);
+        $hechos->assertSee('Mostrando 1–1 de 1 registros')->assertSee('Página 1 de 1');
         $hechos->assertSee('Usuario Hecho Dashboard', false);
 
         $programados = $this->get(route('panel.programados', [
@@ -130,7 +130,7 @@ class DashboardIndicadoresAuditablesTest extends TestCase
             'q_programados' => 'Usuario Programado Dashboard',
         ]));
         $programados->assertOk();
-        $programados->assertSee('Total: 1 | Página 1 de 1', false);
+        $programados->assertSee('Mostrando 1–1 de 1 registros')->assertSee('Página 1 de 1');
         $programados->assertSee('Usuario Programado Dashboard', false);
 
         $pendientes = $this->get(route('panel.reportes.pendientes', [
@@ -139,10 +139,18 @@ class DashboardIndicadoresAuditablesTest extends TestCase
             'q_dashboard_pendientes' => 'Dashboard',
         ]));
         $pendientes->assertOk();
-        $pendientes->assertSee('Total: 2 | Página 1 de 1', false);
+        $pendientes->assertSee('Mostrando 1–2 de 2 registros')->assertSee('Página 1 de 1');
         $pendientes->assertSee('Usuario Programado Dashboard', false);
         $pendientes->assertSee('Usuario Pendiente Dashboard', false);
         $pendientes->assertDontSee('Usuario Hecho Dashboard', false);
+
+        $sinProgramar = $this->get(route('panel.reportes.pendientes', [
+            'anio' => (int) $periodo['anio'], 'semestre' => (int) $periodo['semestre'],
+            'q_dashboard_pendientes' => 'Dashboard', 'sin_programar' => 1,
+        ]));
+        $sinProgramar->assertOk()->assertSee('Usuario Pendiente Dashboard', false)
+            ->assertDontSee('Usuario Programado Dashboard', false)->assertDontSee('Usuario Hecho Dashboard', false);
+        $this->assertSame(1, $repo->contarPendientesDashboardPorPeriodo('Dashboard', $periodo, true));
 
         $baseFase = $this->get(route('panel.reportes.base-fase', [
             'anio' => (int) $periodo['anio'],
@@ -153,7 +161,7 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         $baseFase->assertSee('Equipos a gestionar', false);
         $baseFase->assertSee('Equipos incluidos en el periodo', false);
         $baseFase->assertSee('3 equipos requieren gestión durante el', false);
-        $baseFase->assertSee('Total: 3 | Página 1 de 1', false);
+        $baseFase->assertSee('Mostrando 1–3 de 3 registros')->assertSee('Página 1 de 1');
         $baseFase->assertSee('Usuario Hecho Dashboard', false);
         $baseFase->assertSee('Usuario Programado Dashboard', false);
         $baseFase->assertSee('Usuario Pendiente Dashboard', false);
@@ -237,7 +245,7 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         $resumen = $repo->obtenerResumenSemestralActual($periodo);
         $totalDistribucion = (int) ($resumen['total_realizados'] ?? 0)
             + (int) ($resumen['total_programados'] ?? 0)
-            + (int) ($resumen['total_pendientes'] ?? 0)
+            + (int) ($resumen['total_sin_programar'] ?? 0)
             + (int) ($resumen['total_no_exigibles'] ?? 0);
 
         $response = $this->get(route('panel.reportes', [
@@ -246,17 +254,17 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Distribución del periodo', false);
-        $response->assertSee('Distribución operativa del semestre', false);
+        $response->assertSee('Estado de los mantenimientos', false);
+        $response->assertSee('Los pendientes del gráfico excluyen los programados', false);
         $response->assertSee('Ejecutados', false);
         $response->assertSee('Programados', false);
         $response->assertSee('Pendientes', false);
-        $response->assertSee('No exigibles', false);
+        $response->assertSee('Equipos no exigibles', false);
         $response->assertSee('>' . $totalDistribucion . '</text>', false);
-        $response->assertSee('Ir al detalle de ejecutados con ' . (int) ($resumen['total_realizados'] ?? 0) . ' registros', false);
-        $response->assertSee('Ir al detalle de programados con ' . (int) ($resumen['total_programados'] ?? 0) . ' registros', false);
-        $response->assertSee('Ir al detalle de pendientes con ' . (int) ($resumen['total_pendientes'] ?? 0) . ' registros', false);
-        $response->assertSee('Ir al detalle de no exigibles con ' . (int) ($resumen['total_no_exigibles'] ?? 0) . ' registros', false);
+        $response->assertSee('Ir al detalle de ejecutados con ' . (int) ($resumen['total_realizados'] ?? 0) . ' equipos', false);
+        $response->assertSee('Ir al detalle de programados con ' . (int) ($resumen['total_programados'] ?? 0) . ' equipos', false);
+        $response->assertSee('Ir al detalle de pendientes con ' . (int) ($resumen['total_sin_programar'] ?? 0) . ' equipos', false);
+        $response->assertSee('Ir al detalle de equipos no exigibles con ' . (int) ($resumen['total_no_exigibles'] ?? 0) . ' equipos', false);
         $response->assertSee(str_replace('&', '&amp;', route('panel.hechos', [
             'anio' => (int) $periodo['anio'],
             'semestre' => (int) $periodo['semestre'],
@@ -268,6 +276,9 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         $response->assertSee(str_replace('&', '&amp;', route('panel.reportes.pendientes', [
             'anio' => (int) $periodo['anio'],
             'semestre' => (int) $periodo['semestre'],
+        ])), false);
+        $response->assertSee(str_replace('&', '&amp;', route('panel.reportes.pendientes', [
+            'anio' => (int) $periodo['anio'], 'semestre' => (int) $periodo['semestre'], 'sin_programar' => 1,
         ])), false);
         $response->assertSee(str_replace('&', '&amp;', route('panel.reportes.equipos-nuevos', [
             'anio' => (int) $periodo['anio'],
@@ -493,7 +504,7 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         $resumen = $repo->obtenerResumenSemestralActual($periodo);
         $totalDistribucion = (int) ($resumen['total_realizados'] ?? 0)
             + (int) ($resumen['total_programados'] ?? 0)
-            + (int) ($resumen['total_pendientes'] ?? 0)
+            + (int) ($resumen['total_sin_programar'] ?? 0)
             + (int) ($resumen['total_no_exigibles'] ?? 0);
 
         $response = $this->get(route('panel.reportes', [
@@ -502,13 +513,13 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Distribución del periodo', false);
+        $response->assertSee('Estado de los mantenimientos', false);
         $response->assertSee('>' . $totalDistribucion . '</text>', false);
         $response->assertSee(
             'Ejecutados ' . (int) ($resumen['total_realizados'] ?? 0)
             . ', Programados ' . (int) ($resumen['total_programados'] ?? 0)
-            . ', Pendientes ' . (int) ($resumen['total_pendientes'] ?? 0)
-            . ', No exigibles ' . (int) ($resumen['total_no_exigibles'] ?? 0),
+            . ', Pendientes ' . (int) ($resumen['total_sin_programar'] ?? 0)
+            . ', Equipos no exigibles ' . (int) ($resumen['total_no_exigibles'] ?? 0),
             false
         );
     }
@@ -563,7 +574,8 @@ class DashboardIndicadoresAuditablesTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Total: 2 | Página 1 de 1', false);
+        $response->assertSee('Mostrando 1–2 de 2 registros', false);
+        $response->assertSee('Página 1 de 1', false);
         $response->assertSee('Pendiente Programado', false);
         $response->assertSee('Pendiente Próximo', false);
         $response->assertSee('Programado vigente sin ejecución en el semestre.', false);

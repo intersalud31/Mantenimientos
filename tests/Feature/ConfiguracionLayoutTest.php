@@ -14,6 +14,20 @@ class ConfiguracionLayoutTest extends TestCase
 {
     use DatabaseTransactions;
 
+    public function test_tecnicos_conserva_formulario_y_listado_en_ruta_propia(): void
+    {
+        $this->actingAs($this->makeLegacyUser(2005, 'Admin Técnicos', 'tecnicos@example.com', 'admin'));
+        $repo = Mockery::mock(MantenimientoRepository::class);
+        $repo->shouldReceive('listarTecnicosActivos')->once()->andReturn([['id'=>1, 'nombre'=>'Técnico de prueba']]);
+        foreach (['contarProximosParaNotificacion', 'contarProgramadosHoyParaNotificacion', 'contarProgramadosHoy', 'contarNotificacionesVencidas', 'contarNotificacionesProximas', 'contarNotificacionesHoy'] as $method) {
+            $repo->shouldReceive($method)->andReturn(0)->byDefault();
+        }
+        $this->instance(MantenimientoRepository::class, $repo);
+        $this->get(route('panel.configuracion.tecnicos'))->assertOk()
+            ->assertSee('Registrar técnico')->assertSee('Técnicos activos')->assertSee('Técnico de prueba')
+            ->assertSee(route('panel.tecnicos.crear'), false)->assertSee('name="_token"', false);
+    }
+
     protected function tearDown(): void
     {
         Mockery::close();
@@ -60,7 +74,7 @@ class ConfiguracionLayoutTest extends TestCase
         $response->assertDontSee('Buscar usuario');
         $response->assertDontSee('Gestionar estado del mantenimiento');
         $response->assertSee('Inventario');
-        $response->assertSee('Ejecutados');
+        $response->assertSee('Mantenimientos realizados');
         $response->assertDontSee('Vista general');
         $response->assertDontSee('Cantidad de reversiones');
         $response->assertDontSee('Revertir acciones');
@@ -119,18 +133,21 @@ class ConfiguracionLayoutTest extends TestCase
                         'estado_destino_etiqueta' => 'No programado',
                         'descripcion' => 'Regresa el mantenimiento programado al estado pendiente del semestre actual.',
                         'es_estado_actual' => false,
+                        'seleccionable' => true,
                     ],
                     [
                         'estado_destino' => 'programado',
                         'estado_destino_etiqueta' => 'Programado',
                         'descripcion' => 'Ubica el mantenimiento en Programados dentro del semestre vigente.',
                         'es_estado_actual' => true,
+                        'seleccionable' => false,
                     ],
                     [
                         'estado_destino' => 'ejecutado',
                         'estado_destino_etiqueta' => 'Ejecutado',
                         'descripcion' => 'Marca el mantenimiento vigente como ejecutado y prepara el siguiente ciclo.',
                         'es_estado_actual' => false,
+                        'seleccionable' => true,
                     ],
                 ],
             ]);
@@ -144,21 +161,20 @@ class ConfiguracionLayoutTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Usuario confirmado');
+        $response->assertSee('Equipo seleccionado');
         $response->assertSee('Natalia Romero');
         $response->assertSee('Estado actual:');
         $response->assertSee('Programado');
-        $response->assertSee('No programado');
-        $response->assertSee('Ejecutado');
+        $response->assertSee('Pendiente por programar');
+        $response->assertSee('Realizado');
         $response->assertDontSee('Registrar técnico');
         $response->assertSee(route('panel.configuracion.tecnicos'), false);
-        $response->assertSee('Buscar usuario');
-        $response->assertSee('Gestionar estado del mantenimiento');
-        $response->assertSee('Aplicar cambio de estado');
+        $response->assertSee('Buscar equipo');
+        $response->assertSee('Cambiar estado del mantenimiento');
+        $response->assertSee(route('panel.configuracion.preview'), false);
         $response->assertDontSee('1. Buscar usuario');
         $response->assertDontSee('2. Confirmar objetivo');
         $response->assertDontSee('3. Confirmar cambio');
-        $response->assertDontSee('Generar previsualizaci');
         $response->assertDontSee('Confirmar cambio de estado');
         $response->assertDontSee('Giuliano');
         $response->assertDontSee('Juan Manuel');
@@ -286,6 +302,7 @@ class ConfiguracionLayoutTest extends TestCase
                         'estado_destino_etiqueta' => 'Programado',
                         'descripcion' => 'Programa el mantenimiento vigente usando el flujo actual de Próximos.',
                         'es_estado_actual' => false,
+                        'seleccionable' => true,
                     ],
                 ],
             ]);

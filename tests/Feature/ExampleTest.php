@@ -138,6 +138,7 @@ class ExampleTest extends TestCase
             'serial_equipo' => 'SER-9901',
             'area_id' => null,
             'tipo_equipo' => 'nuevo',
+            'fecha_adquisicion' => '2025-01-15',
             'filtro_area_id' => 0,
             'filtro_q_usuarios' => '',
             'return_url' => '//google.com',

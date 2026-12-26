@@ -67,6 +67,8 @@ class PanelController extends Controller
 
     public function reportesPendientes(Request $request, MantenimientoRepository $repo, SemestreService $semestreService): View
     {
+        $request->validate(['sin_programar'=>['nullable','in:0,1']]);
+        $sinProgramar = $request->boolean('sin_programar');
         $periodo = $semestreService->desdeRequest($request);
         $busqueda = trim((string) $request->query('q_dashboard_pendientes', ''));
         $pagina = max(1, (int) $request->query('dashboard_pendientes_pagina', 1));
@@ -75,7 +77,7 @@ class PanelController extends Controller
             $porPagina = 10;
         }
 
-        $total = $repo->contarPendientesDashboardPorPeriodo($busqueda, $periodo);
+        $total = $repo->contarPendientesDashboardPorPeriodo($busqueda, $periodo, $sinProgramar);
         $totalPaginas = $this->navigation->totalPaginas($total, $porPagina);
         if ($pagina > $totalPaginas) {
             $pagina = $totalPaginas;
@@ -90,8 +92,9 @@ class PanelController extends Controller
             'periodoQuery' => array_filter([
                 'anio' => $periodo['anio'] ?? null,
                 'semestre' => $periodo['semestre'] ?? null,
+                'sin_programar' => $sinProgramar ? 1 : null,
             ], static fn ($valor) => $valor !== null && $valor !== ''),
-            'pageTitle' => 'Pendientes',
+            'pageTitle' => $sinProgramar ? 'Pendientes sin programar' : 'Pendientes',
             'pageSubtitle' => 'Miembros reales de la base del semestre que aún no registran ejecución.',
             'searchLabel' => 'Buscar pendientes',
             'searchName' => 'q_dashboard_pendientes',
@@ -104,7 +107,7 @@ class PanelController extends Controller
             'porPagina' => $porPagina,
             'total' => $total,
             'totalPaginas' => $totalPaginas,
-            'items' => $repo->listarPendientesDashboardPorPeriodo($porPagina, $offset, $busqueda, $periodo),
+            'items' => $repo->listarPendientesDashboardPorPeriodo($porPagina, $offset, $busqueda, $periodo, $sinProgramar),
             'emptyMessage' => 'No hay pendientes auditables para este periodo.',
             'sectionKicker' => 'Detalle',
             'sectionTitle' => 'Pendientes del Dashboard',
@@ -582,12 +585,13 @@ class PanelController extends Controller
 
     public function usuarios(Request $request, UsuarioRepository $repo, OrigenEquipoPresenter $origenEquipoPresenter): View
     {
-        $request->validate(['q_usuarios'=>['nullable','string','max:150']]);
+        $request->validate(['q_usuarios'=>['nullable','string','max:150'], 'estado_usuario'=>['nullable','in:0,1,all']]);
         $busqueda = trim((string) $request->query('q_usuarios', ''));
         $disponibles = preg_match('/^disponibles?$/iu', $busqueda) === 1;
         $asignacion=$disponibles ? 'disponible' : null;
         $puedeGestionarEstado = \Illuminate\Support\Facades\Gate::allows('manage-equipment-state');
-        $estadoUsuario = null;
+        $estadoSolicitado = $request->query('estado_usuario', 'all');
+        $estadoUsuario = in_array((string) $estadoSolicitado, ['0', '1'], true) ? (int) $estadoSolicitado : null;
         $editarUsuarioId = (int) $request->query('editar_usuario_id', 0);
         $usuarioEdicion = $editarUsuarioId > 0 ? $repo->obtenerPorId($editarUsuarioId) : null;
 
@@ -598,7 +602,7 @@ class PanelController extends Controller
             'areas' => $repo->listarAreasActivas(),
             'busqueda' => $busqueda,
             'estadoUsuarioFiltro' => $estadoUsuario,
-            'estadoUsuarioSeleccion' => 'all',
+            'estadoUsuarioSeleccion' => $estadoUsuario === null ? 'all' : (string) $estadoUsuario,
             'puedeGestionarEstado' => $puedeGestionarEstado,
             'nuevoUsuario' => (int) $request->query('nuevo_usuario', 0) === 1,
             'usuarioEdicion' => $usuarioEdicion,

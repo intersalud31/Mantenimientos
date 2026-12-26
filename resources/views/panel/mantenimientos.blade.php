@@ -6,6 +6,7 @@
     <title>{{ $titulo ?? 'Mantenimientos' }}</title>
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
+    @include('panel.partials.ti-texto-normal')
 </head>
 <body class="dashboard-modern">
     @include('panel.partials.topbar-saas', [
@@ -82,12 +83,11 @@
         <div class="panel-card-header">
             <div class="panel-title-block">
                 <h2 class="panel-section-title">{{ $esProximos ? 'Pendientes por programar' : 'Mantenimientos programados' }}</h2>
-                <p class="muted panel-section-subtitle">Total: {{ $total ?? 0 }} | Página {{ $pagina ?? 1 }} de {{ $totalPaginas ?? 1 }}</p>
             </div>
         </div>
 
         <div class="panel-table-shell">
-        <table class="panel-table">
+        <table class="panel-table ti-tabla-mantenimientos">
             <thead>
             @if ($esProximos)
                 <tr>
@@ -117,10 +117,10 @@
                             $fechaProxima = trim((string) ($item['proxima_fecha_programada'] ?? ''));
                         @endphp
                         <td>
-                            <span class="texto-principal-tabla">{{ $item['nombre'] ?? '' }}</span>
+                            <span class="texto-principal-tabla ti-texto-normal">{{ \App\Support\TextoVisible::nombreOArea($item['nombre'] ?? '') }}</span>
                         </td>
                         <td>
-                            <span class="texto-principal-tabla">{{ $item['area_nombre'] ?? '-' }}</span>
+                            <span class="texto-principal-tabla ti-texto-normal">{{ \App\Support\TextoVisible::nombreOArea($item['area_nombre'] ?? '-', true) }}</span>
                         </td>
                         <td class="texto-normal-tabla">{{ $item['codigo_activo'] ?? '-' }}</td>
                         <td>
@@ -158,10 +158,10 @@
                         </td>
                     @else
                         <td>
-                            <span class="tabla-programados-nombre">{{ $item['nombre'] ?? '' }}</span>
+                            <span class="tabla-programados-nombre">{{ \App\Support\TextoVisible::nombreOArea($item['nombre'] ?? '') }}</span>
                         </td>
                         <td>{{ $item['codigo_activo'] ?? '-' }}</td>
-                        <td>{{ $item['area_nombre'] ?? '-' }}</td>
+                        <td class="ti-texto-normal">{{ \App\Support\TextoVisible::nombreOArea($item['area_nombre'] ?? '-', true) }}</td>
                         <td class="tabla-programados-columna-fecha">{{ $item['proxima_fecha_programada'] ?? '-' }}</td>
                         <td>
                             <div class="maintenance-action-summary maintenance-action-summary--programados">
@@ -417,18 +417,16 @@
             </div>
         @endif
 
-        <nav role="navigation" class="pager" aria-label="Paginación de mantenimientos {{ $esProximos ? 'próximos' : 'programados' }}">
-            @if (($pagina ?? 1) > 1)
-                <a class="btn-link" href="{{ $modo === 'programados'
+        @php
+            $previousUrl = ($pagina ?? 1) > 1 ? ($modo === 'programados'
                     ? route('panel.programados', array_merge($periodoQuery, ['q_programados' => $busqueda ?? '', 'programados_pagina' => ($pagina ?? 1) - 1, 'programados_por_pagina' => $porPagina ?? 10])) . '#'.$listadoId
-                    : route('panel.proximos', array_merge($periodoQuery, ['q_proximos' => $busqueda ?? '', 'proximos_pagina' => ($pagina ?? 1) - 1, 'proximos_por_pagina' => $porPagina ?? 10])) . '#proximos-listado' }}">Anterior</a>
-            @endif
-            @if (($pagina ?? 1) < ($totalPaginas ?? 1))
-                <a class="btn-link" href="{{ $modo === 'programados'
+                    : route('panel.proximos', array_merge($periodoQuery, ['q_proximos' => $busqueda ?? '', 'proximos_pagina' => ($pagina ?? 1) - 1, 'proximos_por_pagina' => $porPagina ?? 10])) . '#proximos-listado') : null;
+            $nextUrl = ($pagina ?? 1) < ($totalPaginas ?? 1) ? ($modo === 'programados'
                     ? route('panel.programados', array_merge($periodoQuery, ['q_programados' => $busqueda ?? '', 'programados_pagina' => ($pagina ?? 1) + 1, 'programados_por_pagina' => $porPagina ?? 10])) . '#'.$listadoId
-                    : route('panel.proximos', array_merge($periodoQuery, ['q_proximos' => $busqueda ?? '', 'proximos_pagina' => ($pagina ?? 1) + 1, 'proximos_por_pagina' => $porPagina ?? 10])) . '#proximos-listado' }}">Siguiente</a>
-            @endif
-        </nav>
+                    : route('panel.proximos', array_merge($periodoQuery, ['q_proximos' => $busqueda ?? '', 'proximos_pagina' => ($pagina ?? 1) + 1, 'proximos_por_pagina' => $porPagina ?? 10])) . '#proximos-listado') : null;
+        @endphp
+        <x-panel.pagination :total="$total ?? 0" :current="$pagina ?? 1" :per-page="$porPagina ?? 10" :count="count($items ?? [])" :last="$totalPaginas ?? 1"
+            :previous-url="$previousUrl" :next-url="$nextUrl" :label="$esProximos ? 'Paginación de mantenimientos próximos' : 'Paginación de mantenimientos programados'" />
         </div>
     </section>
 </main>

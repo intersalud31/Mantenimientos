@@ -32,7 +32,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'index'])->whereNumber('id')->name('panel.equipo.asignaciones');
     Route::post('/panel/equipos/{id}/asignaciones', [\App\Http\Controllers\EquipoAsignacionController::class, 'store'])->whereNumber('id')->name('panel.equipo.reasignar');
     Route::get('/panel/configuracion', [PanelController::class, 'configuracion'])->name('panel.configuracion');
-    Route::get('/panel/configuracion/tecnicos', fn () => redirect()->route('panel.programados'))->name('panel.configuracion.tecnicos');
+    Route::get('/panel/configuracion/tecnicos', [PanelController::class, 'configuracion'])->name('panel.configuracion.tecnicos');
     Route::get('/panel/configuracion/estados', [PanelController::class, 'configuracion'])->name('panel.configuracion.estados');
     Route::get('/panel/configuracion/equipos', fn () => redirect()->route('panel.usuarios', ['estado_usuario' => 'all']))
         ->name('panel.configuracion.equipos');
@@ -76,6 +76,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::post('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'store'])
         ->whereNumber('id')->middleware(['can:sgi.read', 'can:sgi.execute'])->name('sgi.elements.observations.store');
     Route::get('/dashboard', \App\Http\Controllers\Sgi\DashboardController::class)->middleware('can:sgi.read')->name('sgi.dashboard');
+    Route::get('/dashboard/detalle', [\App\Http\Controllers\Sgi\DashboardController::class, 'detail'])->middleware('can:sgi.read')->name('sgi.dashboard.detail');
     Route::get('/proximos', [\App\Http\Controllers\Sgi\PlanningController::class, 'upcoming'])->middleware('can:sgi.read')->name('sgi.upcoming');
     Route::get('/programados', [\App\Http\Controllers\Sgi\PlanningController::class, 'programmed'])->middleware('can:sgi.read')->name('sgi.programmed');
     Route::post('/ejecutar', [\App\Http\Controllers\Sgi\PlanningController::class, 'execute'])->middleware('can:sgi.execute')->name('sgi.execute');

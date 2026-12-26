@@ -17,7 +17,7 @@ final class SgiAccessTest extends TestCase
 {
     public function test_live_permission_union_and_denial_defaults(): void
     {
-        $db=$this->createMock(Connection::class);$q=$this->createStub(Builder::class);
+        $db=$this->createStub(Connection::class);$q=$this->createStub(Builder::class);
         $identity=$this->createStub(Builder::class);
         $identity->method('where')->willReturnSelf();
         $identity->method('first')->willReturn((object)['estado'=>1,'rol'=>'administrador_sgi']);

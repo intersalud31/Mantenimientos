@@ -1,4 +1,5 @@
 @include('shared.typography')
+@include('panel.partials.pagination-styles')
 <style>
     @view-transition { navigation: auto; }
     body.dashboard-modern .app-sidebar { view-transition-name: app-sidebar; }

@@ -253,7 +253,7 @@ class MantenimientoRepository
         return $filas;
     }
 
-    public function contarPendientesDashboardPorPeriodo(string $busqueda = '', ?array $periodo = null): int
+    public function contarPendientesDashboardPorPeriodo(string $busqueda = '', ?array $periodo = null, bool $sinProgramar = false): int
     {
         [$query, $inicio, $fin] = $this->consultaBaseFasePorPeriodo($periodo);
 
@@ -265,13 +265,14 @@ class MantenimientoRepository
                 ->whereNotNull('m.fecha_ejecucion')
                 ->whereBetween('m.fecha_ejecucion', [$inicio, $fin]);
         });
+        if ($sinProgramar) $this->excluirProgramadosDelPeriodo($query, $inicio, $fin);
 
         $this->aplicarBusquedaDashboardUsuarios($query, $busqueda);
 
         return (int) $query->distinct('u.id')->count('u.id');
     }
 
-    public function listarPendientesDashboardPorPeriodo(int $limite, int $desplazamiento, string $busqueda = '', ?array $periodo = null): array
+    public function listarPendientesDashboardPorPeriodo(int $limite, int $desplazamiento, string $busqueda = '', ?array $periodo = null, bool $sinProgramar = false): array
     {
         [$query, $inicio, $fin] = $this->consultaBaseFasePorPeriodo($periodo);
 
@@ -283,6 +284,7 @@ class MantenimientoRepository
                 ->whereNotNull('m.fecha_ejecucion')
                 ->whereBetween('m.fecha_ejecucion', [$inicio, $fin]);
         });
+        if ($sinProgramar) $this->excluirProgramadosDelPeriodo($query, $inicio, $fin);
 
         $query->select([
             'u.id as usuario_id',
@@ -323,6 +325,16 @@ class MantenimientoRepository
         unset($fila);
 
         return $filas;
+    }
+
+    private function excluirProgramadosDelPeriodo($query, string $inicio, string $fin): void
+    {
+        $query->whereNotExists(function ($subquery) use ($inicio, $fin): void {
+            $subquery->select(DB::raw(1))->from('mantenimientos as m')
+                ->whereColumn('m.usuario_id', 'u.id')
+                ->whereIn('m.estado', MantenimientoEstados::estadosVisiblesEnProgramados())
+                ->whereBetween('m.fecha_programada', [$inicio, $fin]);
+        });
     }
 
     private function sqlPendienteAnteriorAbierto(string $aliasUsuario, string $inicio): string

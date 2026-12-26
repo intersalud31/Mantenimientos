@@ -195,6 +195,53 @@ class PanelActionFlowTest extends TestCase
         Storage::disk('public')->assertMissing('constancias/124/' . $pdf->hashName());
     }
 
+    public function test_listados_ti_formatean_nombre_y_area_solo_en_presentacion(): void
+    {
+        $this->actingAs($this->makeLegacyUser(10022, 'Admin Vista Texto', 'vista-texto@example.com', 'admin'));
+        $item = ['mantenimiento_id'=>1, 'nombre'=>'MARÍA FERNANDA ARIAS', 'area_nombre'=>'SISTEMAS', 'codigo_activo'=>'123'];
+        foreach (['proximos', 'programados'] as $modo) {
+            $this->view('panel.mantenimientos', ['modo'=>$modo, 'items'=>[$item]])
+                ->assertSee('María Fernanda Arias')->assertSee('Sistemas')
+                ->assertSee('data-maintenance-summary="#1 - MARÍA FERNANDA ARIAS"', false)
+                ->assertSee('body.dashboard-modern .ti-texto-normal { font-weight: 400; }', false);
+        }
+        $this->view('panel.hechos', ['items'=>[$item]])
+            ->assertSee('María Fernanda Arias')->assertSee('Sistemas')
+            ->assertSee('data-detalle-usuario="MARÍA FERNANDA ARIAS"', false)
+            ->assertSee('body.dashboard-modern .ti-texto-normal { font-weight: 400; }', false);
+        self::assertSame('MARÍA FERNANDA ARIAS', $item['nombre']);
+    }
+
+    public function test_paginacion_ti_conserva_filtros_y_permanece_dentro_del_listado_dinamico(): void
+    {
+        $this->actingAs($this->makeLegacyUser(10023, 'Admin Paginacion', 'paginacion@example.com', 'admin'));
+        $item=['mantenimiento_id'=>1,'nombre'=>'EQUIPO PRUEBA','area_nombre'=>'SISTEMAS','codigo_activo'=>'123'];
+        $data=['items'=>array_fill(0,10,$item),'total'=>40,'pagina'=>2,'totalPaginas'=>4,'porPagina'=>10,
+            'busqueda'=>'equipo','periodoConsulta'=>['anio'=>2026,'semestre'=>2]];
+        foreach (['proximos'=>'proximos-listado','programados'=>'tabla-programados','hechos'=>'tabla-realizados'] as $mode=>$target) {
+            $view=$mode==='hechos' ? 'panel.hechos' : 'panel.mantenimientos';
+            $html=(string) $this->view($view, $data+['modo'=>$mode]);
+            self::assertStringContainsString('Mostrando 11–20 de 40 registros', $html);
+            self::assertStringContainsString('Página 2 de 4', $html);
+            self::assertStringNotContainsString('Total: 40 | Página', $html);
+            $doc=new \DOMDocument(); @$doc->loadHTML($html);
+            $xpath=new \DOMXPath($doc);
+            self::assertSame(1,$xpath->query('//*[@id="'.$target.'"]//nav[@role="navigation"]')->length);
+            $link=$xpath->query('//*[@id="'.$target.'"]//nav//a[@rel="next"]')->item(0);
+            self::assertNotNull($link);
+            $url=$link->getAttribute('href');
+            self::assertStringContainsString('anio=2026',$url);
+            self::assertStringContainsString('semestre=2',$url);
+            self::assertStringContainsString($mode==='hechos' ? 'q_realizados=equipo' : ($mode==='programados' ? 'q_programados=equipo' : 'q_proximos=equipo'),$url);
+        }
+        $report=$data+['columns'=>[['key'=>'nombre','label'=>'Nombre']], 'routeName'=>'panel.reportes.equipos-nuevos', 'sectionSubtitle'=>'Total: 40 | Página 2 de 4'];
+        $this->view('panel.reportes-detalle',$report)->assertSee('Mostrando 11–20 de 40 registros')->assertDontSee('Total: 40 | Página');
+        $html=(string) $this->view('panel.reportes-equipos-nuevos',$data);
+        self::assertStringContainsString('Mostrando 11–20 de 40 registros',$html);
+        $doc=new \DOMDocument(); @$doc->loadHTML($html);
+        self::assertSame(1,(new \DOMXPath($doc))->query('//*[@id="reportes-equipos-nuevos-listado"]//nav[@role="navigation"]')->length);
+    }
+
     public function test_programados_renderiza_busqueda_y_contenedor_propios(): void
     {
         $this->actingAs($this->makeLegacyUser(10021, 'Admin Programados Vista', 'programados-vista@example.com', 'admin'));
@@ -247,7 +294,7 @@ class PanelActionFlowTest extends TestCase
         $response->assertSee('Fecha de programación');
         $response->assertDontSee('data-person-add', false);
         $response->assertDontSee('name="tecnico_id"', false);
-        $response->assertSee('Seleccionar constancia en PDF');
+        $response->assertSee('Seleccionar archivo PDF')->assertSee('name="constancia_pdf"', false)->assertSee('accept="application/pdf"', false);
         $response->assertSee('data-maintenance-date-trigger', false);
         $response->assertSee('data-maintenance-date-max', false);
         $response->assertDontSee('data-maintenance-date-min', false);
@@ -259,13 +306,13 @@ class PanelActionFlowTest extends TestCase
         $response->assertDontSee('Cierre operativo');
         $response->assertDontSee('ID mantenimiento:');
         $response->assertDontSee('Técnico:');
-        $response->assertDontSee('Programado</span>');
+        $response->assertSee('Programado');
 
         $html = $response->getContent();
         $this->assertMatchesRegularExpression('/<tbody>.*?<span class="tabla-programados-nombre">Usuario Programados Vista<\\/span>.*?<td class="tabla-programados-columna-fecha">' . preg_quote($fechaProgramada, '/') . '<\\/td>.*?<button[^>]+>Marcar como hecho<\\/button>.*?<\\/tbody>/s', $html);
         $this->assertStringNotContainsString('ID mantenimiento:', $html);
         $this->assertStringNotContainsString('Técnico:', $html);
-        $this->assertStringNotContainsString('Programado</span>', $html);
+        $this->assertStringContainsString('estado-tabla-info', $html);
     }
 
     public function test_reportes_renderiza_resumen_compacto_y_fecha_formateada(): void
@@ -332,9 +379,9 @@ class PanelActionFlowTest extends TestCase
         ]));
 
         $response->assertOk();
-        $response->assertSee('Dashboard', false);
-        $response->assertSee('Periodo de consulta', false);
-        $response->assertSee('Consultar periodo', false);
+        $response->assertSee('Resumen de mantenimientos', false);
+        $response->assertSee('Periodo', false);
+        $response->assertSee('Consultar', false);
         $response->assertSee('Ejecutados', false);
         $response->assertSee('Actividad reciente', false);
         $response->assertSee('Usuario Reportes Vista', false);
@@ -921,7 +968,7 @@ class PanelActionFlowTest extends TestCase
             ->andReturn(true);
         $repo->shouldReceive('actualizarUsuario')
             ->once()
-            ->with(41, 'Usuario Editado', 556, 'SER-002', 3, 'normal', null, false, false, null, false)
+            ->with(41, 'Usuario Editado', 556, 'SER-002', 3, 'normal', null, false, false, null, false, null)
             ->andReturn(true);
         $repo->shouldReceive('eliminarUsuarioSeguro')
             ->once()
@@ -1041,8 +1088,9 @@ class PanelActionFlowTest extends TestCase
         $response->assertOk();
         $response->assertSee('>Antigüedad del equipo<', false);
         $response->assertSee('Antigüedad no registrada');
-        $response->assertSee('>Inventario base<', false);
-        $response->assertSee('>Adquisición posterior<', false);
+        $periodicidad = app(\App\Services\Legacy\PeriodicidadMantenimientoService::class);
+        $response->assertSee('Ciclo regular de mantenimiento (cada '.$periodicidad->cicloMantenimientoMeses().' meses)');
+        $response->assertSee('Primer mantenimiento ('.$periodicidad->primerMantenimientoNuevoMeses().' meses desde la compra)');
         $response->assertSee('value="normal"', false);
         $response->assertSee('value="nuevo"', false);
         $response->assertDontSee('>Tipo<', false);

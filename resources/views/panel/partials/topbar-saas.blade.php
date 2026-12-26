@@ -63,6 +63,7 @@
     $configSidebarEntries = [
         ['type' => 'link', 'label' => 'Usuarios', 'route' => 'panel.configuracion.cuentas', 'icon' => 'US', 'permission' => 'manage-access-accounts'],
         ['type' => 'link', 'label' => 'Gestión de estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE', 'permission' => 'access-panel'],
+        ['type' => 'link', 'label' => 'Técnicos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TE', 'permission' => 'access-panel'],
     ];
 
     $sgiSidebarEntries = [
@@ -225,7 +226,14 @@
         >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path class="app-panel-direction" d="m16 9-3 3 3 3"/></svg>
         </button>
-
+        @if ($showModuleContext)
+            <div class="app-context">
+                <strong>{{ $contextTitle }}</strong>
+                @if ($pageSubtitle !== '' && $normalizeHeading($pageSubtitle) !== $normalizeHeading($contextTitle))
+                    <span>{{ $pageSubtitle }}</span>
+                @endif
+            </div>
+        @endif
     </div>
 
     <div class="app-topbar-right">

@@ -1,6 +1,5 @@
 <div data-equipment-notes-list>
 @if($ready)
-    <p class="muted">{{ $notes->total() }} {{ $notes->total() === 1 ? 'observación' : 'observaciones' }}</p>
     @forelse($notes as $note)
         <article class="equipment-note">
             <div class="equipment-note-meta">
@@ -13,7 +12,7 @@
     @empty
         <p class="equipment-notes-empty">Este equipo todavía no tiene observaciones. Puedes registrar su primera novedad.</p>
     @endforelse
-    {{ $notes->onEachSide(1)->links() }}
+    <x-panel.pagination :paginator="$notes" label="Paginación de observaciones" />
 @else
     <p class="muted">La bitácora está pendiente de activar mediante su migración autorizada.</p>
 @endif

@@ -75,7 +75,7 @@
             [
                 'label' => 'Pendientes',
                 'value' => (int) ($resumenSemestral['total_sin_programar'] ?? 0),
-                'href' => route('panel.reportes.pendientes', $periodoQuery),
+                'href' => route('panel.reportes.pendientes', $periodoQuery + ['sin_programar' => 1]),
                 'color' => '#d97706',
                 'description' => 'Equipos pendientes de mantenimiento que aún no tienen programación.',
             ],
