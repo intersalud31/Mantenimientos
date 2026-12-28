@@ -455,6 +455,7 @@ class PanelActionFlowTest extends TestCase
 
     public function test_reversion_prioriza_codigo_activo_cuando_esta_disponible(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-14 10:00:00', 'America/Bogota'));
         $this->actingAs($this->makeLegacyUser(10031, 'Admin Reversion Codigo', 'reversion-codigo@example.com', 'admin'));
 
         $fechaProgramada = now()->addWeekdays(4)->format('Y-m-d');
