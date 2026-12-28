@@ -2,16 +2,10 @@
 @section('title','Ficha del activo SGI')
 @section('content')
 <section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }} @if($element->code) · {{ $element->code }} @endif · {{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin ubicación asignada' }}</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver a la ubicación</a></section>
-@can('sgi.plan')@if($element->active && $element->mode==='quantity')
-<section class="card panel-card" id="quantity"><details open><summary>Agregar unidades al conjunto</summary>
-<p class="muted">Cantidad física actual: {{ $element->quantity }}. Las unidades agregadas se incorporan a los planes activos para sus próximas ocurrencias. Las actividades ya programadas, confirmadas o ejecutadas conservan su alcance.</p>
-<form method="post" action="{{ route('sgi.spaces.quantity',$element->id) }}" data-sgi-form>@csrf
-<input type="hidden" name="request_id" value="{{ old('request_id',(string)\Illuminate\Support\Str::uuid()) }}"><input type="hidden" name="version" value="{{ $element->version }}">
-<div class="sgi-grid"><label>¿Cuántas unidades deseas agregar?<input type="number" name="units_to_add" min="1" max="1000000" required value="{{ old('units_to_add',1) }}"></label>
-<label>Motivo del ajuste<input name="reason" required maxlength="1000" value="{{ old('reason') }}" placeholder="Alta o retiro de unidades"></label></div>
-<div class="sgi-actions"><button type="submit" class="btn btn-primary">Guardar ajuste</button></div>
-</form></details></section>
-@endif @endcan
+@if($element->mode==='quantity')
+<section class="card panel-card" role="status"><strong>Conjunto histórico pendiente de individualización</strong>
+<p>Este registro conserva {{ $element->quantity }} unidades y sus planes históricos. Para nuevos equipos, crea un registro individual desde Cronograma. La individualización de este conjunto requiere revisión de su historial.</p></section>
+@endif
 <section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Planes de intervención</h2></div><div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Intervención</th><th>Frecuencia</th><th>Inicio</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>
 @forelse($plans->where('element_id',$element->id) as $plan)<tr><td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan->intervention] ?? $plan->intervention }}</td><td>{{ \App\Services\Sgi\PlanningOptions::label(json_decode($plan->rule,true)) }}</td><td>{{ \Carbon\Carbon::parse($plan->anchor)->format('d/m/Y') }}</td><td>{{ $plan->quantity }}</td><td>{{ $plan->active ? 'Activo' : 'Inactivo' }}</td></tr>@empty<tr><td colspan="5" class="muted">Sin plan definido.</td></tr>@endforelse
 </tbody></table></div></section>

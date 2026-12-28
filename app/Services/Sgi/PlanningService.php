@@ -142,10 +142,15 @@ final class PlanningService
         (new ActivityGenerator())->generate('validation', $v['anchor'], $v['anchor'],
             ActivityGenerator::date($v['anchor'])->modify('+1 year')->format('Y-m-d'), $rule);
         return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule) {
+            $hasReferenceColumn=$this->db->getSchemaBuilder()->hasColumn('sgi_plans','initial_reference_type');
             $old = empty($v['id']) ? null : $this->db->table('sgi_plans')->where('id',$v['id'])->first();
             $oldRule=$old ? json_decode($old->rule,true) : [];
             if ($oldRule['start_is_first'] ?? false) $rule['start_is_first']=true;
             if (isset($oldRule['reference_kind'])) $rule['reference_kind']=$oldRule['reference_kind'];
+            $referenceType=$v['initial_reference_type'] ?? ($old->initial_reference_type ?? null);
+            if (!$hasReferenceColumn && $referenceType!==null && !isset($oldRule['reference_kind'])) {
+                $rule['reference_kind']=$referenceType==='maintenance' ? 'last_maintenance' : 'purchase';
+            }
             $this->checkVersion($old, $v);
             if (!in_array($v['intervention'],PlanningOptions::INTERVENTIONS,true) && (!$old || $old->intervention!==$v['intervention'])) {
                 throw new DomainException('Seleccione Inspección, M Preventivo o M Correctivo.');
@@ -161,13 +166,13 @@ final class PlanningService
                 'quantity'=>(int)$v['quantity'],'anchor'=>$v['anchor'],'until'=>$v['until'] ?? null,
                 'rule'=>json_encode($rule, JSON_THROW_ON_ERROR),'document_policy'=>$v['document_policy'],
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
-            $values['initial_reference_type']=$v['initial_reference_type'] ?? $old?->initial_reference_type;
-            if ($values['initial_reference_type']!==null && $values['anchor']>now('America/Bogota')->format('Y-m-d')) {
+            if ($hasReferenceColumn) $values['initial_reference_type']=$referenceType;
+            if ($referenceType!==null && $values['anchor']>now('America/Bogota')->format('Y-m-d')) {
                 throw new DomainException('La fecha de referencia no puede estar en el futuro.');
             }
             if ($old && ($this->db->table('sgi_activity_context')->where('plan_id',$old->id)->exists()
                 || $this->db->table('sgi_schedules')->where('plan_id',$old->id)->exists())) {
-                foreach (['element_id','anchor','rule','initial_reference_type'] as $field) {
+                foreach (array_merge(['element_id','anchor','rule'], $hasReferenceColumn ? ['initial_reference_type'] : []) as $field) {
                     if ((string)$old->$field !== (string)$values[$field]) {
                         throw new DomainException('Un plan confirmado conserva elemento, anclaje y frecuencia. Cree otro plan o desactive el anterior.');
                     }

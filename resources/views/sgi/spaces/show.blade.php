@@ -12,7 +12,7 @@
 @forelse($spaceElements->filter(fn ($element) => $element->mode !== 'space') as $element)
 <tr><td>SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }}</td><td>{{ $element->name }} @if(!$element->active)<span class="mini">Inactivo</span>@endif</td><td>{{ $element->code ?: 'Sin código' }}</td>
 @if(!$space->id)<td>{{ $element->area_process ?: 'Sin área' }} @if($element->location)<br><span class="mini">{{ $element->location }}</span>@endif</td>@endif
-<td>{{ $element->quantity }}</td><td>{{ $plans->where('element_id',$element->id)->count() }}</td><td><a class="btn btn-ghost" href="{{ route('sgi.spaces.element',$element->id) }}{{ $element->mode==='quantity' && $element->active ? '#quantity' : '' }}">{{ !$space->id && $element->active ? 'Revisar y asignar' : ($element->mode==='quantity' && $element->active && \Illuminate\Support\Facades\Gate::allows('sgi.plan') ? 'Ajustar cantidad' : 'Ver detalle') }}</a></td></tr>
+<td>{{ $element->quantity }}</td><td>{{ $plans->where('element_id',$element->id)->count() }}</td><td><a class="btn btn-ghost" href="{{ route('sgi.spaces.element',$element->id) }}">{{ !$space->id && $element->active ? 'Revisar y asignar' : 'Ver detalle' }}</a></td></tr>
 @empty<tr><td colspan="{{ $space->id ? 6 : 7 }}" class="muted panel-table-empty">No hay equipos o activos para esta consulta.</td></tr>@endforelse
 </tbody></table></div></section>
 <section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Mantenimientos e inspecciones de la ubicación</h2></div>

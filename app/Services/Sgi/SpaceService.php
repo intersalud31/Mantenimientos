@@ -131,29 +131,10 @@ final class SpaceService
         $v['reason']=trim($v['reason']);
         if ($v['reason']==='') throw new DomainException('Indica el motivo del ajuste.');
 
-        return $this->mutate($guard,'element.quantity_adjusted',$v+['element_id'=>$elementId],function ($actor) use ($elementId,$v) {
+        return $this->access->authorized($guard,'sgi.plan',function () use ($elementId) {
             $element=$this->db->table('sgi_elements')->where('id',$elementId)->lockForUpdate()->first();
             abort_unless($element,404);
-            if (!$element->active || $element->mode!=='quantity') throw new DomainException('Solo se puede ajustar la cantidad de un conjunto activo.');
-            if ((int)$element->version!==(int)$v['version']) throw new DomainException('El conjunto cambió. Actualiza la ficha antes de ajustar la cantidad.');
-            $adding=isset($v['units_to_add']);
-            $quantity=$adding ? (int)$element->quantity+(int)$v['units_to_add'] : (int)$v['quantity'];
-            if ($quantity>1000000) throw new DomainException('La cantidad total supera el límite permitido.');
-            if ($quantity===(int)$element->quantity) throw new DomainException('La cantidad nueva debe ser distinta de la actual.');
-            if ($this->db->table('sgi_plans')->where('element_id',$elementId)->where('quantity','>',$quantity)->exists()) {
-                throw new DomainException('La cantidad no puede ser menor que el alcance de sus planes. Revisa los planes primero.');
-            }
-            $values=['quantity'=>$quantity,'version'=>(int)$element->version+1];
-            $this->db->table('sgi_elements')->where('id',$elementId)->update($values);
-            if ($adding) {
-                foreach ($this->db->table('sgi_plans')->where('element_id',$elementId)->where('active',1)->lockForUpdate()->get() as $plan) {
-                    $after=['quantity'=>(int)$plan->quantity+(int)$v['units_to_add'],'version'=>(int)$plan->version+1];
-                    $this->db->table('sgi_plans')->where('id',$plan->id)->update($after);
-                    $this->audit('plan.inventory_expanded',(string)$plan->id,$actor,$plan,$after,$v['reason']);
-                }
-            }
-            $this->audit('element.quantity_adjusted',(string)$elementId,$actor,$element,$values,$v['reason']);
-            return $quantity;
+            throw new DomainException('Los conjuntos históricos no admiten ajustes de cantidad. Registra los nuevos equipos individualmente desde Cronograma.');
         });
     }
 

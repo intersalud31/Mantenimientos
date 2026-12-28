@@ -51,6 +51,11 @@ crear conjuntos desde Cronograma y el servicio de alta rechaza `entry_kind=group
 esto no elimina los componentes históricos por cantidad. Las consultas,
 indicadores, formularios y pruebas restantes deben adaptarse progresivamente.
 
+Los conjuntos históricos siguen siendo consultables, pero ya no se permite
+ajustar su cantidad ni ampliar sus planes mediante la ficha o la ruta anterior.
+Los equipos nuevos se registran individualmente desde Cronograma; esta medida
+no convierte ni modifica los registros agrupados existentes.
+
 La individualización de agrupaciones existentes requiere inspección del esquema
 y datos reales, conciliación verificable de cantidades, planes, fechas,
 observaciones y evidencias, respaldo adecuado y autorización expresa antes de
@@ -80,6 +85,13 @@ Al conciliar ciclos, `initial_reference_type` tiene prioridad. Si está vacío,
 se reconocen las procedencias históricas `purchase` y `last_maintenance` de
 `rule.reference_kind`; `first_due` conserva su comportamiento anterior. Esta
 lectura no modifica registros ni crea ejecuciones.
+
+Si una instalación anterior aún no dispone de la columna
+`initial_reference_type`, el alta conserva temporalmente la procedencia en
+`rule.reference_kind` (`purchase` o `last_maintenance`). Cuando la columna
+existe se utiliza como mecanismo principal; los valores anteriores en la regla
+siguen siendo interpretados si la columna es nula. Esta compatibilidad no aplica
+migraciones ni modifica planes preexistentes.
 
 ## Indicadores por mes
 
