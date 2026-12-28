@@ -40,5 +40,5 @@
         @include('sgi.plan-fields',['includeElement'=>false,'quantityField'=>'plan_quantity','planActiveField'=>'plan_active','locationActivity'=>$locationActivity])
         @if($spaceContext || (!$planEdit && !$locationActivity))</fieldset>@endif
         @if($spaceContext)<label data-location-observations hidden>Observaciones<textarea name="location_observations" maxlength="16000" disabled>{{ old('location_observations') }}</textarea></label>@endif
-        <div class="sgi-actions"><button class="btn btn-primary" type="submit">Guardar equipo/activo</button>@if($elementEdit)<a class="btn btn-ghost" href="{{ route('sgi.index') }}#elements">Cancelar edición</a>@endif</div>
+        <div class="sgi-actions"><button class="btn btn-primary" type="submit">Guardar equipo/activo</button>@if($elementEdit)<a class="btn btn-ghost" href="{{ route('sgi.index',array_filter(['q'=>request('q')])) }}#elements">Cancelar edición</a>@endif</div>
     </form></div></div>

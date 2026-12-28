@@ -28,7 +28,6 @@ services:
       - vendor:/var/www/html/vendor
       - storage:/var/www/html/storage
       - evidence:/var/www/html/storage/app/public
-      - evidence:/var/www/html/public/storage:ro
       - bootstrap_cache:/var/www/html/bootstrap/cache
     depends_on:
       db:
@@ -48,6 +47,18 @@ services:
       timeout: 5s
       retries: 30
       start_period: 20s
+  phpmyadmin:
+    profiles: ["admin"]
+    image: phpmyadmin:5.2.3-apache@sha256:f56eda31dc741a8e2e785ca74afc825e368f1f6dc4ee2f85e70e69c47de5f0c1
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_ARBITRARY: "0"
+    ports:
+      - "127.0.0.1:8083:80"
+    depends_on:
+      db:
+        condition: service_healthy
   assets:
     profiles: ["tools"]
     image: node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070

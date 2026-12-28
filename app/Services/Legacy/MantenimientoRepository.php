@@ -7,7 +7,6 @@ use DateInterval;
 use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 
 class MantenimientoRepository
@@ -1155,12 +1154,12 @@ class MantenimientoRepository
             return;
         }
 
-        if (!Storage::disk('public')->exists($rutaRelativa)) {
+        if (EvidenceFile::resolve($rutaRelativa) === null) {
             return;
         }
 
         $fila['evidencia_disponible'] = true;
-        $fila['evidencia_url'] = Storage::disk('public')->url($rutaRelativa);
+        $fila['evidencia_url'] = route('panel.evidencia.pdf', ['mantenimientoId' => $fila['mantenimiento_id']]);
     }
 
     private function hidratarEstadoVisual(array &$fila): void

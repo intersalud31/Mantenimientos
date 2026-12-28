@@ -56,6 +56,27 @@ final class SpaceService
         return $id;
     }
 
+    public function removeAsset(Guard $guard, int $id, array $input): void
+    {
+        $v=Validator::make($input,['version'=>['required','integer','min:1'], 'confirm'=>['required','accepted']])->validate();
+        $this->access->authorized($guard,'sgi.plan',function ($actor) use ($guard,$id,$v) {
+            $identity=$this->db->table('usuarios_sistema')->where('id',$guard->id())->lockForUpdate()->first();
+            abort_unless($identity && (int)$identity->estado===1 && strtolower(trim((string)$identity->rol))==='superadmin',403);
+            $element=$this->db->table('sgi_elements')->where('id',$id)->lockForUpdate()->first();
+            abort_unless($element,404);
+            if ((int)$element->version!==(int)$v['version']) throw new DomainException('El equipo cambió. Actualiza la página antes de continuar.');
+            if ($element->mode!=='individual' || (int)$element->quantity!==1) throw new DomainException('Solo se pueden retirar equipos individuales.');
+            if ($this->db->table('sgi_planning_audit')->where('action','element.removed')->where('subject',(string)$id)->exists()) throw new DomainException('El equipo ya fue retirado.');
+            if ($this->db->table('sgi_plans')->where('element_id',$id)->exists()
+                || $this->db->table('sgi_element_notes')->where('element_id',$id)->exists()
+                || $this->db->table('sgi_space_movements')->where('element_id',$id)->exists()) {
+                throw new DomainException('El equipo tiene planes o historial. Desactívalo desde Editar para conservar su información.');
+            }
+            $this->db->table('sgi_elements')->where('id',$id)->update(['active'=>0,'version'=>(int)$element->version+1]);
+            $this->audit('element.removed',(string)$id,$actor,$element,['active'=>false],'Retiro de equipo sin planes ni historial');
+        });
+    }
+
     public function addUnits(Guard $guard, array $input): array
     {
         $v=Validator::make($input,[

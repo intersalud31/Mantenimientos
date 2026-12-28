@@ -21,7 +21,7 @@
 - El login usa `Hash::check` y rechaza hashes no seguros.
 - Las rutas privadas usan autenticacion y autorizacion.
 - Los formularios POST usan CSRF de Laravel.
-- Las evidencias usan `Storage::disk('public')` y el proyecto espera `storage:link`.
+- Las evidencias TI conservan su disco y rutas históricos, pero se sirven mediante la ruta autenticada del panel. Docker ya no expone `public/storage` y no debe crearse `storage:link`; véase ADR 0032.
 - Existen comandos de auditoria y snapshot con validaciones para evitar operar sobre una base no confirmada.
 
 ## Reglas operativas
@@ -34,4 +34,4 @@
 
 ## Pendientes
 
-No se evidencio una politica de retencion o redaccion automatica de logs. Tampoco se documenta un control de acceso adicional para cada PDF; cualquier mejora debe analizarse separadamente.
+No se evidencio una politica de retencion o redaccion automatica de logs. La autorización de evidencias TI conserva el permiso general del panel, sin permisos granulares por documento.

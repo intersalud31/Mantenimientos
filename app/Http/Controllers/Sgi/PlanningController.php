@@ -33,10 +33,29 @@ final class PlanningController extends Controller
         $grouped=[];
         foreach ($data['scheduleRows'] as $row) {
             $element=$row['element']; $plan=$row['plan'];
-            $key='element:'.$element->id.':'.($plan?->id ?? 'none');
-            $grouped[$key]=['row'=>$row,'members'=>[$row],'quantity'=>(int)$element->quantity];
+            // Historical quantity records and location activities retain their own identity.
+            $key=$element->mode==='individual' ? json_encode([
+                $element->name, $element->space_id, $element->area_process, $element->location, $element->active,
+                $plan?->intervention, $plan?->responsible_process, $plan?->provider_personnel,
+                $row['frequency'], $plan?->active,
+            ], JSON_THROW_ON_ERROR) : 'element:'.$element->id.':'.($plan?->id ?? 'none');
+            // A second matching plan of the same asset is still a separate row.
+            while (isset($grouped[$key]) && in_array($element->id, array_column(array_column($grouped[$key]['members'], 'element'), 'id'), true)) {
+                $key.=':additional';
+            }
+            if (!isset($grouped[$key])) {
+                $grouped[$key]=['row'=>$row,'members'=>[],'quantity'=>0];
+            }
+            $grouped[$key]['members'][]=$row;
+            $grouped[$key]['quantity']+=(int)$element->quantity;
         }
         $data['displayRows']=array_values($grouped);
+        $unitPlans=[];
+        foreach ($data['displayRows'] as $display) {
+            if (count($display['members'])<2) continue;
+            foreach ($display['members'] as $member) if ($member['plan']) $unitPlans[$member['plan']->id]=$member['plan'];
+        }
+        $data['unitDates']=$this->planning->scheduleUnitDates($this->guard,$unitPlans);
         $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
         $elementEdit=$data['elements']->firstWhere('id',$planEdit?->element_id ?? $v['element_edit'] ?? 0);
         if (!$planEdit && $elementEdit) {

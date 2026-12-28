@@ -28,7 +28,7 @@ final class PlanningService
             $data=[
             'elements' => $this->elementsQuery()->whereNotExists(function ($query) {
                 $query->selectRaw('1')->from('sgi_planning_audit as archived')
-                    ->where('archived.action','inventory.individualized')
+                    ->whereIn('archived.action',['inventory.individualized','element.removed'])
                     ->whereRaw('archived.subject = CAST(e.id AS CHAR)');
             })->orderBy('e.name')->orderBy('area_process')->orderBy('e.id')->get(),
             'spaces' => $this->db->table('sgi_spaces')->orderBy('name')->get(),
@@ -46,6 +46,44 @@ final class PlanningService
             $data['interventions']=PlanningOptions::INTERVENTIONS;
             $data['frequencies']=PlanningOptions::FREQUENCIES;
             return $data;
+        });
+    }
+
+    /** Read-only dates for the individual plans displayed in expanded schedule rows. */
+    public function scheduleUnitDates(Guard $guard, array $plans): array
+    {
+        if ($plans===[]) return [];
+        return $this->access->authorized($guard, 'sgi.read', function () use ($guard,$plans) {
+            $today=now('America/Bogota')->format('Y-m-d');
+            $until=\Carbon\CarbonImmutable::parse($today)->addYears(5)->format('Y-m-d');
+            $latest=$this->db->table('sgi_executions as x')->join('sgi_schedules as s','s.id','=','x.schedule_id')
+                ->whereIn('s.plan_id',array_keys($plans))->whereNull('x.reversed_at')->where('x.executed_on','<=',$today)
+                ->groupBy('s.plan_id')->selectRaw('s.plan_id, MAX(x.executed_on) as last_execution')->pluck('last_execution','plan_id');
+            $reconciliation=new CycleReconciliation($this->db,$this->access);
+            $result=[];
+            foreach ($plans as $id=>$plan) {
+                $rule=json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR);
+                $reference=$plan->initial_reference_type ?? (($rule['reference_kind'] ?? null)==='last_maintenance' ? 'maintenance' : null);
+                $last=$latest[$id] ?? null;
+                if ($reference==='maintenance' && $plan->anchor && $plan->anchor<=$today && (!$last || $plan->anchor>$last)) $last=$plan->anchor;
+                $result[$id]=['last'=>$last,'next'=>null,'end'=>null,'status'=>$plan->active ? 'unavailable' : 'inactive'];
+                if (!$plan->active) continue;
+                try {
+                    $cycle=$reconciliation->inspect($guard,(int)$id,$until,$today)['cycle'];
+                    if ($cycle['status']!=='ready') { $result[$id]['status']='review'; continue; }
+                    $windows=array_merge($cycle['pending'],$cycle['proposed']);
+                    usort($windows,static fn ($a,$b)=>[($a['adjusted_start'] ?? $a['start']),$a['key']] <=> [($b['adjusted_start'] ?? $b['start']),$b['key']]);
+                    if ($windows!==[]) {
+                        $result[$id]['next']=$windows[0]['adjusted_start'] ?? $windows[0]['start'];
+                        $result[$id]['end']=$windows[0]['adjusted_end'] ?? $windows[0]['end'];
+                        $result[$id]['status']='ready';
+                    }
+                } catch (\DomainException|\InvalidArgumentException|\OverflowException $e) {
+                    report($e);
+                    $result[$id]['status']='review';
+                }
+            }
+            return $result;
         });
     }
 

@@ -45,7 +45,7 @@ Route::middleware(['legacy.auth', 'can:access-panel'])->group(function () {
     Route::get('/panel/hechos', [PanelController::class, 'hechos'])->name('panel.hechos');
     Route::get('/panel/hechos/{id}/editar', [\App\Http\Controllers\EditarMantenimientoController::class, 'edit'])->whereNumber('id')->name('panel.hechos.editar');
     Route::post('/panel/hechos/{id}/editar', [\App\Http\Controllers\EditarMantenimientoController::class, 'update'])->whereNumber('id')->name('panel.hechos.actualizar');
-    Route::get('/panel/evidencia/{mantenimientoId}', [PanelController::class, 'evidenciaPdf'])->name('panel.evidencia.pdf');
+    Route::get('/panel/evidencia/{mantenimientoId}', [PanelController::class, 'evidenciaPdf'])->whereNumber('mantenimientoId')->name('panel.evidencia.pdf');
     Route::post('/panel/usuarios/crear', [PanelController::class, 'crearUsuario'])->name('panel.usuarios.crear');
     Route::post('/panel/usuarios/actualizar', [PanelController::class, 'actualizarUsuario'])->name('panel.usuarios.actualizar');
     Route::post('/panel/usuarios/estado', [PanelController::class, 'cambiarEstadoUsuario'])->middleware('can:manage-equipment-state')->name('panel.usuarios.estado');
@@ -88,6 +88,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::get('/spaces/{id}', [\App\Http\Controllers\Sgi\SpaceController::class, 'show'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.spaces.show');
     Route::post('/spaces', [\App\Http\Controllers\Sgi\SpaceController::class, 'store'])->middleware('can:sgi.plan')->name('sgi.spaces.store');
     Route::get('/space-assets/{id}', [\App\Http\Controllers\Sgi\SpaceController::class, 'element'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.spaces.element');
+    Route::post('/space-assets/{id}/remove', [\App\Http\Controllers\Sgi\SpaceController::class, 'removeAsset'])->whereNumber('id')->middleware('can:sgi.delete-asset')->name('sgi.spaces.remove');
     Route::post('/space-assets/{id}/move', [\App\Http\Controllers\Sgi\SpaceController::class, 'move'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.move');
     Route::post('/space-assets/{id}/quantity', [\App\Http\Controllers\Sgi\SpaceController::class, 'updateQuantity'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.quantity');
     Route::get('/', [\App\Http\Controllers\Sgi\PlanningController::class, 'index'])->middleware('can:sgi.read')->name('sgi.index');

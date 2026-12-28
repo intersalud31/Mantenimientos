@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Legacy\MantenimientoRepository;
+use App\Services\Legacy\EvidenceFile;
 use App\Services\Legacy\NoExigibleReasonService;
 use App\Services\Legacy\NotificationSummaryService;
 use App\Services\Legacy\OrigenEquipoPresenter;
@@ -564,9 +565,9 @@ class PanelController extends Controller
             return $this->redirectConContexto($request, 'panel.hechos')->with('panel_error', 'La evidencia no está disponible para este mantenimiento.');
         }
 
-        $rutaRelativa = ltrim($rutaRelativa, "/\\");
+        $rutaRelativa = EvidenceFile::resolve($rutaRelativa);
         $disco = Storage::disk('public');
-        if (!$disco->exists($rutaRelativa)) {
+        if ($rutaRelativa === null) {
             return $this->redirectConContexto($request, 'panel.hechos')->with('panel_error', 'El archivo de evidencia ya no existe en el servidor.');
         }
 
@@ -575,11 +576,15 @@ class PanelController extends Controller
         if ($request->boolean('download')) {
             return $disco->download($rutaRelativa, $nombreArchivo, [
                 'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
             ]);
         }
 
         return $disco->response($rutaRelativa, $nombreArchivo, [
             'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

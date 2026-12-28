@@ -1,7 +1,7 @@
 @extends('sgi.layout')
 @section('title','Ficha del activo SGI')
 @section('content')
-<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">SGI-{{ str_pad((string)$element->id,6,'0',STR_PAD_LEFT) }} @if($element->code) · {{ $element->code }} @endif · {{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin ubicación asignada' }}</p></div><a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver a la ubicación</a></section>
+<section class="module-header"><div class="module-header-copy"><h1 class="module-header-title">{{ $element->name }}</h1><p class="module-header-subtitle">@if($element->code){{ $element->code }} · @endif{{ $spaces->firstWhere('id',$element->space_id)?->name ?? 'Sin ubicación asignada' }}</p></div>@if(($scheduleContext['from'] ?? null)==='cronograma')<a class="btn btn-ghost" href="{{ route('sgi.index',array_filter(['q'=>$scheduleContext['q'] ?? null])) }}#elements">Volver al cronograma</a>@else<a class="btn btn-ghost" href="{{ route('sgi.spaces.show',$element->space_id ?? 0) }}">Volver a la ubicación</a>@endif</section>
 @if($element->mode==='quantity')
 <section class="card panel-card" role="status"><strong>Conjunto histórico pendiente de individualización</strong>
 <p>Este registro conserva {{ $element->quantity }} unidades y sus planes históricos. Para nuevos equipos, crea un registro individual desde Cronograma. La individualización de este conjunto requiere revisión de su historial.</p></section>

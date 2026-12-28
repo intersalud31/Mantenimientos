@@ -1,5 +1,14 @@
 @extends('sgi.layout')
 @section('hide-success', '1')
+@push('styles')
+<style>
+body.sgi .sgi-schedule td.sgi-units-cell {padding:0 16px 12px;white-space:normal}
+body.sgi .sgi-units-list {border-left:3px solid #dbeafe;background:#f8fafc;padding:0 12px;margin-left:28px}
+body.sgi .sgi-unit-row {display:grid;grid-template-columns:minmax(150px,1.4fr) repeat(3,minmax(130px,1fr)) auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e2e8f0}
+body.sgi .sgi-unit-row:first-child {border-top:0}
+@media (max-width:700px) {body.sgi .sgi-unit-row {grid-template-columns:repeat(2,minmax(140px,1fr)) auto}}
+</style>
+@endpush
 @section('content')
 <header class="topline"><h1>Cronograma de Mantenimiento-Inspección SGI</h1></header>
 <section class="card users-module-shell users-module-shell--head sgi-asset-search">
@@ -19,23 +28,65 @@
             $element = $row['element'];
             $plan = $row['plan'];
         @endphp
-        <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ $element->name }}@if($element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
+        <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ $element->name }}@if(count($display['members']) === 1 && $element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
             <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td><td>{{ $display['quantity'] }}</td>
             <td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan?->intervention] ?? $plan?->intervention ?? 'Sin plan' }}</td><td>{{ $plan?->responsible_process ?? 'Sin registrar' }}</td>
             <td>{{ $plan?->provider_personnel ?? 'Sin registrar' }}</td><td>{{ $row['frequency'] }}@if($plan && !$plan->active)<br><span>Plan inactivo</span>@endif</td>
             <td>
                 @php
-                    $elementActions = [];
-                    foreach ($display['members'] as $member) {
-                        $memberElement=$member['element']; $memberPlan=$member['plan'];
-                        $elementActions[]=['label'=>'Ver detalle','href'=>route('sgi.spaces.element',$memberElement->id)];
-                        if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
-                            $elementActions[]=['label'=>'Editar','href'=>route('sgi.index',$memberPlan ? ['plan_edit'=>$memberPlan->id] : ['element_edit'=>$memberElement->id]).'#element-form'];
-                        }
+                    $multiple=count($display['members']) > 1;
+                    $groupKey='sgi-units-'.$element->id.'-'.$loop->index;
+                    $context=array_filter(['q'=>request('q')],fn ($value)=>$value!==null && $value!=='');
+                    $elementActions=[['label'=>'Ver detalle','href'=>route('sgi.spaces.element',[$element->id]+$context+['from'=>'cronograma'])]];
+                    if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                        $elementActions[]=['label'=>'Editar','href'=>route('sgi.index',$context+($plan ? ['plan_edit'=>$plan->id] : ['element_edit'=>$element->id])).'#element-form'];
+                    }
+                    if ($element->mode==='individual' && \Illuminate\Support\Facades\Gate::allows('sgi.delete-asset')) {
+                        $elementActions[]=['label'=>'Eliminar','type'=>'form','variant'=>'danger','action'=>route('sgi.spaces.remove',$element->id),
+                            'fields'=>['version'=>$element->version,'confirm'=>1,'q'=>request('q','')],
+                            'confirm'=>'¿Retirar este equipo? Solo se permite si no tiene planes ni historial.'];
                     }
                 @endphp
-                <x-panel.action-menu menu-id="sgi-element-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones del equipo o activo" :actions="$elementActions" />
+                @if($multiple)
+                    <button type="button" class="btn btn-ghost" data-sgi-units-toggle="{{ $groupKey }}" aria-expanded="false" aria-controls="{{ $groupKey }}">Ver equipos</button>
+                @else
+                    <x-panel.action-menu menu-id="sgi-element-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones del equipo o activo" :actions="$elementActions" />
+                @endif
             </td></tr>
+            @if($multiple)
+            <tr id="{{ $groupKey }}" data-sgi-units-row hidden><td colspan="10" class="sgi-units-cell">
+                <div class="sgi-units-list" aria-label="Equipos de {{ $element->name }}">
+                    @foreach($display['members'] as $member)
+                        @php
+                            $memberElement=$member['element']; $memberPlan=$member['plan'];
+                            $dates=$memberPlan ? ($unitDates[$memberPlan->id] ?? null) : null;
+                            $unitActions=[['label'=>'Ver detalle','href'=>route('sgi.spaces.element',[$memberElement->id]+$context+['from'=>'cronograma'])]];
+                            if (\Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                                $unitActions[]=['label'=>'Editar','href'=>route('sgi.index',$context+($memberPlan ? ['plan_edit'=>$memberPlan->id] : ['element_edit'=>$memberElement->id])).'#element-form'];
+                            }
+                            if (\Illuminate\Support\Facades\Gate::allows('sgi.delete-asset')) {
+                                $unitActions[]=['label'=>'Eliminar','type'=>'form','variant'=>'danger','action'=>route('sgi.spaces.remove',$memberElement->id),
+                                    'fields'=>['version'=>$memberElement->version,'confirm'=>1,'q'=>request('q','')],
+                                    'confirm'=>'¿Retirar este equipo? Solo se permite si no tiene planes ni historial.'];
+                            }
+                        @endphp
+                        <div class="sgi-unit-row">
+                            <div><span>{{ $memberElement->name }} {{ $loop->iteration }}</span>@if($memberElement->code)<span class="mini"> · {{ $memberElement->code }}</span>@else<span class="mini"> · Sin código físico</span>@endif</div>
+                            <div><span class="mini">Último mantenimiento / inspección</span><br>{{ $dates && $dates['last'] ? \Carbon\Carbon::parse($dates['last'])->format('d/m/Y') : 'Sin registrar' }}</div>
+                            <div><span class="mini">Próxima intervención</span><br>
+                                @if(!$memberPlan) Sin plan
+                                @elseif($dates['status']==='review') Requiere revisión
+                                @elseif($dates['status']==='inactive') Plan inactivo
+                                @elseif($dates['next']) {{ \Carbon\Carbon::parse($dates['next'])->format('d/m/Y') }}@if($dates['end'] && $dates['end']!==$dates['next']) – {{ \Carbon\Carbon::parse($dates['end'])->format('d/m/Y') }}@endif
+                                @else Sin fecha en los próximos 5 años @endif
+                            </div>
+                            <div><span class="mini">Frecuencia</span><br>{{ $member['frequency'] }}</div>
+                            <x-panel.action-menu menu-id="{{ $groupKey }}-action-{{ $loop->index }}" label="Acciones del equipo" :actions="$unitActions" />
+                        </div>
+                    @endforeach
+                </div>
+            </td></tr>
+            @endif
     @empty<tr><td colspan="10">No hay equipos o activos registrados.</td></tr>@endforelse
     </tbody></table></div>
 </section>
@@ -61,6 +112,17 @@
     </div>
 </section>
 </div>
+<script>
+document.addEventListener('click', function (event) {
+    const toggle=event.target.closest('[data-sgi-units-toggle]');
+    if (!toggle) return;
+    const row=document.getElementById(toggle.dataset.sgiUnitsToggle);
+    if (!row) return;
+    row.hidden=!row.hidden;
+    toggle.setAttribute('aria-expanded',String(!row.hidden));
+    toggle.textContent=row.hidden ? 'Ver equipos' : 'Ocultar equipos';
+});
+</script>
 @can('sgi.plan')
 @include('sgi.partials.schedule-create-modal')
 @include('sgi.partials.asset-modal')

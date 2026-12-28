@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/production/Dockerfile
+    image: mantenimientos-production:local
+    restart: unless-stopped
+    env_file:
+      - ${PRODUCTION_ENV_FILE:?Specify an external production environment file}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      SESSION_SECURE_COOKIE: "true"
+      LOG_CHANNEL: stderr
+    ports:
+      - "${HTTPS_BIND_ADDRESS:-127.0.0.1}:${HTTPS_PORT:-8443}:443"
+    secrets:
+      - tls_certificate
+      - tls_private_key
+    volumes:
+      - production_storage:/var/www/html/storage
+      - production_evidence:/var/www/html/storage/app/public
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+  scheduler:
+    profiles: ["scheduler"]
+    image: mantenimientos-production:local
+    restart: unless-stopped
+    env_file:
+      - ${PRODUCTION_ENV_FILE:?Specify an external production environment file}
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      SESSION_SECURE_COOKIE: "true"
+      LOG_CHANNEL: stderr
+    volumes:
+      - production_storage:/var/www/html/storage
+      - production_evidence:/var/www/html/storage/app/public
+    command: ["su", "-s", "/bin/sh", "www-data", "-c", "php artisan schedule:work"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+secrets:
+  tls_certificate:
+    file: ${TLS_CERTIFICATE_FILE:?Specify a certificate chain file}
+  tls_private_key:
+    file: ${TLS_PRIVATE_KEY_FILE:?Specify a private key file}
+volumes:
+  production_storage:
+  production_evidence:

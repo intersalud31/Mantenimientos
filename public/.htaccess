@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # TI evidence is served only through the authenticated panel route.
+    RewriteRule ^storage(?:/|$) - [F,NC,L]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

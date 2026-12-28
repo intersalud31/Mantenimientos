@@ -117,11 +117,33 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docker.ps1 up -d --build app
 ```
 
 La compilacion modifica los assets generados de public; revisar su diff antes de
-incluirlos. No ejecutar npm audit fix --force: la revision actual encontro 41
-avisos npm (5 criticos); requieren una etapa propia de triaje/actualizacion.
-La auditoria Composer de la etapa anterior quedo en cero; son ecosistemas distintos.
+incluirlos. La auditoria del 28/12/2026 reporta 21 paquetes con avisos (7 altos,
+9 moderados y 5 bajos; ninguno critico), asociados al arbol de herramientas de
+Laravel Mix. Webpack se fija en 5.105.4 porque versiones posteriores eliminan una
+API usada por Mix; websocket-driver se ajusta a 0.8.3 para corregir sus avisos.
+Los puntos de entrada publicados no importan Axios ni Lodash. Las dependencias de
+compilacion no deben exponerse como servidor de desarrollo en produccion. No
+ejecutar npm audit fix --force: se debe reevaluar Mix y sus dependencias antes de
+actualizar versiones principales. `npm audit --omit=dev` no sustituye inspeccionar
+los paquetes realmente incluidos en los recursos publicados.
 
 ## Uso diario y actualizaciones
+
+Para administrar la base Docker local con phpMyAdmin, inicia el perfil opcional:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 -p mantenimientos_local_20261211 --profile admin up -d --no-deps phpmyadmin
+```
+
+Abre `http://localhost:8083` e inicia sesión con el usuario y la contraseña de
+MariaDB definidos para este equipo en `.docker.env` (`DB_USERNAME` y
+`DB_PASSWORD`). Son credenciales distintas de las de acceso a la aplicación;
+no compartirlas ni publicar ese archivo. El servidor predefinido es `db` y la
+base habitual es `mantenimientos_ti_sgi`. El puerto escucha solo en el equipo
+local. No ejecutar importaciones, cambios de esquema ni borrados sin verificar
+destino y contar con respaldo y autorización correspondientes. Para detener solo
+la herramienta: `powershell -NoProfile -ExecutionPolicy Bypass -File .\docker.ps1 -p mantenimientos_local_20261211 --profile admin stop phpmyadmin`.
+Este perfil es de desarrollo local; no se incluye en la configuración de producción.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File docker.ps1 up -d --build app

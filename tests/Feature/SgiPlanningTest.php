@@ -334,19 +334,31 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(1,DB::table('sgi_plans')->count());
     }
 
-    public function test_schedule_lists_each_individual_asset_with_its_own_actions(): void
+    public function test_schedule_groups_matching_assets_with_individual_actions_and_search(): void
     {
         $space=$this->newSpace('Sala de prueba');
         $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>3]));
+        DB::table('sgi_elements')->where('id',$ids[0])->update(['code'=>'AC-PRUEBA-01']);
         foreach ($ids as $id) $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>1]));
         $response=$this->get(route('sgi.index'))->assertOk();
-        $response->assertViewHas('displayRows',fn($rows)=>count($rows)===3 && collect($rows)->every(fn($row)=>count($row['members'])===1));
+        $response->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && count($rows[0]['members'])===3 && $rows[0]['quantity']===3);
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame(1,$xpath->query('//button[@data-sgi-units-toggle and @aria-expanded="false"]')->length);
+        self::assertSame(3,$xpath->query('//tr[@data-sgi-units-row and @hidden]//div[contains(@class,"sgi-unit-row")]')->length);
+        self::assertSame(0,$xpath->query('//dialog')->length);
+        $response->assertSee('Último mantenimiento / inspección')->assertSee('Próxima intervención')->assertSee('AC-PRUEBA-01')->assertSee('Sin código físico');
         foreach ($ids as $id) {
-            $response->assertSee(route('sgi.spaces.element',$id));
+            $response->assertSee(route('sgi.spaces.element',[$id,'from'=>'cronograma']),false);
             $plan=DB::table('sgi_plans')->where('element_id',$id)->first();
             $response->assertSee(route('sgi.index',['plan_edit'=>$plan->id]),false);
         }
-        $response->assertDontSee('Ver detalle SGI-')->assertDontSee('Editar SGI-');
+        $code=DB::table('sgi_elements')->where('id',$ids[0])->value('code');
+        $this->get(route('sgi.index',['q'=>$code]))->assertOk()
+            ->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && $rows[0]['quantity']===1 && (int)$rows[0]['members'][0]['element']->id===(int)$ids[0]);
+        $this->get(route('sgi.spaces.element',[$ids[0],'from'=>'cronograma','q'=>$code]))->assertOk()
+            ->assertSee(route('sgi.index',['q'=>$code]),false)->assertSee('Volver al cronograma')->assertDontSee('SGI-00000');
+        DB::table('sgi_plans')->where('element_id',$ids[1])->update(['provider_personnel'=>'Otro proveedor']);
+        $this->get(route('sgi.index'))->assertOk()->assertViewHas('displayRows',fn($rows)=>count($rows)===2 && array_sum(array_column($rows,'quantity'))===3);
     }
 
     public function test_historical_group_rejects_added_units_without_changing_plans(): void
@@ -366,6 +378,67 @@ final class SgiPlanningTest extends TestCase
         $this->get(route('sgi.spaces.show',$space))->assertOk()->assertDontSee('Ajustar cantidad');
         $this->actingAs(User::findOrFail(2));
         $this->post(route('sgi.spaces.quantity',$id),$input)->assertForbidden();
+    }
+
+    public function test_only_active_superadmin_can_remove_unplanned_asset_and_preserve_audit(): void
+    {
+        $space=$this->newSpace('Sala retiro');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>2]));
+        $this->get(route('sgi.index'))->assertOk()->assertDontSee(route('sgi.spaces.remove',$ids[0]),false);
+        $this->post(route('sgi.spaces.remove',$ids[0]),['version'=>1,'confirm'=>1])->assertForbidden();
+        DB::table('usuarios_sistema')->where('id',1)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail(1));
+        $this->get(route('sgi.index'))->assertOk()->assertSee(route('sgi.spaces.remove',$ids[0]),false);
+        $this->post(route('sgi.spaces.remove',$ids[0]),['version'=>1])->assertSessionHasErrors('confirm');
+        $this->post(route('sgi.spaces.remove',$ids[0]),['version'=>2,'confirm'=>1])->assertSessionHasErrors('element');
+        $this->post(route('sgi.spaces.remove',$ids[0]),['version'=>1,'confirm'=>1,'q'=>'Aire'])->assertRedirect(route('sgi.index',['q'=>'Aire']));
+        self::assertSame(0,(int)DB::table('sgi_elements')->where('id',$ids[0])->value('active'));
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('subject',(string)$ids[0])->where('action','element.removed')->count());
+        $this->get(route('sgi.index'))->assertOk()->assertViewHas('displayRows',fn ($rows)=>count($rows)===1 && (int)$rows[0]['row']['element']->id===(int)$ids[1]);
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertViewHas('spaceElements',fn ($elements)=>$elements->count()===1);
+        $this->post(route('sgi.spaces.remove',$ids[0]),['version'=>1,'confirm'=>1])->assertSessionHasErrors('element');
+        DB::table('usuarios_sistema')->where('id',1)->update(['estado'=>0]);
+        $this->post(route('sgi.spaces.remove',$ids[1]),['version'=>1,'confirm'=>1])->assertForbidden();
+        self::assertSame(1,(int)DB::table('sgi_elements')->where('id',$ids[1])->value('active'));
+    }
+
+    public function test_asset_removal_rejects_plans_notes_movements_and_historical_groups(): void
+    {
+        $space=$this->newSpace('Sala con historial');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>3]));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($ids[0]),['quantity'=>1]));
+        $this->post(route('sgi.elements.observations.store',$ids[1]),['request_id'=>(string)\Illuminate\Support\Str::uuid(),'category'=>'general','body'=>'Observación conservada'])->assertRedirect();
+        $destination=$this->newSpace('Otra sala');
+        $this->spaces()->move(Auth::guard(),$ids[2],['request_id'=>(string)\Illuminate\Support\Str::uuid(),'version'=>1,'space_id'=>$destination,'moved_on'=>now('America/Bogota')->format('Y-m-d'),'reason'=>'Traslado']);
+        $group=$this->historicalGroup($space,4);
+        DB::table('usuarios_sistema')->where('id',1)->update(['rol'=>'superadmin']);
+        $this->actingAs(User::findOrFail(1));
+        foreach ([$ids[0]=>1,$ids[1]=>1,$ids[2]=>2,$group=>1] as $id=>$version) {
+            $this->post(route('sgi.spaces.remove',$id),['version'=>$version,'confirm'=>1])->assertSessionHasErrors('element');
+            self::assertSame(1,(int)DB::table('sgi_elements')->where('id',$id)->value('active'));
+        }
+        self::assertSame(0,DB::table('sgi_planning_audit')->where('action','element.removed')->count());
+    }
+
+    public function test_expanded_schedule_shows_each_units_actual_cycle_dates(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala fechas');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>2]));
+        foreach ($ids as $id) $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),[
+            'quantity'=>1,'anchor'=>'2026-12-01','rule'=>['mode'=>'interval','unit'=>'months','every'=>1,'start_is_first'=>true],
+        ]));
+        $rows=collect($this->service()->upcoming(Auth::guard(),'2026-12-14'));
+        $first=$rows->first(fn ($row)=>(int)$row->snapshot['element']['id']===(int)$ids[0]);
+        $schedule=$this->service()->program(Auth::guard(),$first->occurrence_key,1,'2026-12-14');
+        $this->service()->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona']);
+        $plans=DB::table('sgi_plans')->whereIn('element_id',$ids)->pluck('id','element_id');
+        $this->get(route('sgi.index'))->assertOk()->assertViewHas('unitDates',function ($dates) use ($plans,$ids) {
+            return $dates[$plans[$ids[0]]]['last']==='2026-12-14'
+                && $dates[$plans[$ids[0]]]['next']==='2027-01-14'
+                && $dates[$plans[$ids[1]]]['last']===null
+                && $dates[$plans[$ids[1]]]['next']==='2026-12-01';
+        });
     }
 
     public function test_schedule_rejects_new_groups_and_preserves_historical_records(): void

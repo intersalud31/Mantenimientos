@@ -51,10 +51,40 @@ class PanelActionFlowTest extends TestCase
 
         $this->get(route('panel.evidencia.pdf', ['mantenimientoId' => 55]))
             ->assertOk()
-            ->assertHeader('content-type', 'application/pdf');
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('x-content-type-options', 'nosniff')
+            ->assertHeader('cache-control', 'no-store, private');
 
         $this->get(route('panel.evidencia.pdf', ['mantenimientoId' => 55, 'download' => 1]))
             ->assertDownload('evidencia.pdf');
+    }
+
+    public function test_evidencias_rechazan_rutas_inseguras_y_admiten_rutas_historicas(): void
+    {
+        $this->actingAs($this->makeLegacyUser(10014, 'Admin PDF', 'pdf-rutas@example.com', 'admin'));
+        Storage::disk('public')->put('publico/uploads/constancias/historico.pdf', '%PDF-1.4');
+        $repo = Mockery::mock(MantenimientoRepository::class);
+        $repo->shouldReceive('obtenerEvidenciaPorMantenimientoId')->with(60)->andReturn(['evidencia_pdf' => 'publico\\uploads\\constancias\\historico.pdf']);
+        $repo->shouldReceive('obtenerEvidenciaPorMantenimientoId')->with(61)->andReturn(['evidencia_pdf' => '../secret.pdf']);
+        $repo->shouldReceive('obtenerEvidenciaPorMantenimientoId')->with(62)->andReturn(['evidencia_pdf' => 'constancias/no-pdf.txt']);
+        $this->instance(MantenimientoRepository::class, $repo);
+        $this->get(route('panel.evidencia.pdf', 60))->assertOk();
+        foreach ([61, 62] as $id) $this->get(route('panel.evidencia.pdf', $id))->assertRedirect(route('panel.hechos'));
+    }
+
+    public function test_evidencias_rechazan_enlaces_fuera_del_almacenamiento(): void
+    {
+        $root = Storage::disk('public')->path('');
+        $outside = storage_path('app/testing-private-evidence.pdf');
+        $link = rtrim($root, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'external.pdf';
+        file_put_contents($outside, '%PDF-test');
+        try {
+            if (!symlink($outside, $link)) $this->fail('No se pudo crear el enlace de prueba.');
+            self::assertNull(\App\Services\Legacy\EvidenceFile::resolve('external.pdf'));
+        } finally {
+            @unlink($link);
+            @unlink($outside);
+        }
     }
 
     public function test_pdf_de_evidencia_faltante_redirecciona_con_error(): void

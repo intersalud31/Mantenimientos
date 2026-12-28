@@ -36,11 +36,12 @@ final class SpaceController extends Controller
             ->with('success','Ubicación registrada correctamente')->with('created_space_id',$id);
     }
 
-    public function element(int $id)
+    public function element(Request $request, int $id)
     {
+        $context=$request->validate(['from'=>['nullable','in:cronograma'],'q'=>['nullable','string','max:200']]);
         $data=$this->spaces->element($this->guard,$id);
         $history=app(\App\Services\Sgi\ElementObservationService::class)->history($this->guard,$id);
-        return view('sgi.spaces.element',$data+['entries'=>$history['entries'],'categories'=>$history['categories'],'notesReady'=>$history['ready']]);
+        return view('sgi.spaces.element',$data+['entries'=>$history['entries'],'categories'=>$history['categories'],'notesReady'=>$history['ready'],'scheduleContext'=>$context]);
     }
 
     public function move(Request $request, int $id)
@@ -48,6 +49,14 @@ final class SpaceController extends Controller
         try { $this->spaces->move($this->guard,$id,$request->all()); }
         catch (DomainException $e) { throw ValidationException::withMessages(['movement'=>$e->getMessage()]); }
         return redirect()->route('sgi.spaces.element',$id)->with('success','Traslado registrado. Revisa las actividades pendientes; sus fechas se conservaron.');
+    }
+
+    public function removeAsset(Request $request, int $id)
+    {
+        $context=$request->validate(['q'=>['nullable','string','max:200']]);
+        try { $this->spaces->removeAsset($this->guard,$id,$request->all()); }
+        catch (DomainException $e) { throw ValidationException::withMessages(['element'=>$e->getMessage()]); }
+        return redirect()->route('sgi.index',array_filter(['q'=>$context['q'] ?? null]))->with('success','Equipo retirado correctamente.');
     }
 
     public function updateQuantity(Request $request, int $id)

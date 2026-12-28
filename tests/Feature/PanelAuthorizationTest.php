@@ -50,10 +50,17 @@ class PanelAuthorizationTest extends TestCase
         $this->get(route('panel.configuracion.estados'))->assertForbidden();
         $this->get(route('panel.configuracion.buscar', ['q' => '845']))->assertForbidden();
         $this->get(route('panel.evidencia.pdf', ['mantenimientoId' => 1]))->assertForbidden();
+        $this->get(route('panel.evidencia.pdf', ['mantenimientoId' => 1, 'download' => 1]))->assertForbidden();
         $this->post(route('panel.usuarios.crear'), [])->assertForbidden();
         $this->post(route('panel.configuracion.preview'), [])->assertForbidden();
         $this->post(route('panel.configuracion.gestionar'), [])->assertForbidden();
         $this->post(route('panel.configuracion.revertir'), [])->assertForbidden();
+    }
+
+    public function test_invitado_no_puede_consultar_ni_descargar_evidencias(): void
+    {
+        $this->get(route('panel.evidencia.pdf', 1))->assertRedirect(route('login.form'));
+        $this->get(route('panel.evidencia.pdf', ['mantenimientoId'=>1, 'download'=>1]))->assertRedirect(route('login.form'));
     }
 
     private function makeLegacyUser(int $id, string $nombre, string $correo, string $rol): User

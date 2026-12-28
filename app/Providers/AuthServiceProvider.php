@@ -64,6 +64,8 @@ class AuthServiceProvider extends ServiceProvider
         });
         Gate::define('manage-equipment-state', fn (User $user): bool =>
             (int)$user->estado === 1 && strtolower(trim((string)$user->rol)) === 'superadmin');
+        Gate::define('sgi.delete-asset', fn (User $user): bool =>
+            (int)$user->estado === 1 && strtolower(trim((string)$user->rol)) === 'superadmin');
         Gate::define('manage-access-accounts', fn (User $user): bool =>
             (int)$user->estado===1 && ($this->esAdministrador($user)
                 || (\Illuminate\Support\Facades\Schema::hasTable('sgi_user_roles')
