@@ -58,9 +58,10 @@ class MantenimientoRepository
 
     public function obtenerEvidenciaPorMantenimientoId(int $mantenimientoId): ?array
     {
-        $fila = DB::table('mantenimientos')
-            ->select('id', 'usuario_id', 'estado', 'evidencia_pdf')
-            ->where('id', $mantenimientoId)
+        $fila = DB::table('mantenimientos as m')
+            ->leftJoin('usuarios as u', 'u.id', '=', 'm.usuario_id')
+            ->select('m.id', 'm.usuario_id', 'm.estado', 'm.evidencia_pdf', 'm.fecha_ejecucion', 'u.codigo_activo')
+            ->where('m.id', $mantenimientoId)
             ->first();
 
         return $fila ? (array) $fila : null;
@@ -1145,7 +1146,7 @@ class MantenimientoRepository
         $rutaRelativa = $this->normalizarRutaEvidencia((string) ($fila['evidencia_pdf'] ?? ''));
         $fila['evidencia_pdf'] = $rutaRelativa;
         $fila['evidencia_nombre'] = $rutaRelativa !== ''
-            ? basename(str_replace('\\', '/', $rutaRelativa))
+            ? \App\Support\EvidenceName::ti($fila['codigo_activo'] ?? null, $fila['fecha_ejecucion'] ?? null, $rutaRelativa)
             : '';
         $fila['evidencia_disponible'] = false;
         $fila['evidencia_url'] = '';

@@ -1,6 +1,38 @@
 @extends('sgi.layout')
 @section('title', 'Observaciones del activo SGI')
 @section('content')
+@if($execution)
+@php
+    $snapshotElement = $executionDetail->snapshot['element'];
+    $snapshotPlan = $executionDetail->snapshot['plan'];
+    $intervention = $snapshotPlan['intervention'] ?? 'Sin registrar';
+    $intervention = ['M Preventivo'=>'Mantenimiento preventivo', 'M Correctivo'=>'Mantenimiento correctivo'][$intervention] ?? $intervention;
+@endphp
+<section class="module-header">
+    <div class="module-header-copy"><h1 class="module-header-title">Detalle del mantenimiento</h1></div>
+    <a class="btn secondary" href="{{ route('sgi.executed') }}">Volver a ejecutadas</a>
+</section>
+<section class="card panel-card">
+    <div class="maintenance-modal-grid">
+        <div class="field"><label for="sgi-detail-name">Equipo / activo</label><input id="sgi-detail-name" value="{{ $snapshotElement['name'] ?? 'Sin registrar' }}" readonly></div>
+        <div class="field"><label for="sgi-detail-area">Área / proceso</label><input id="sgi-detail-area" value="{{ ($snapshotElement['area_process'] ?? null) ?: 'Sin registrar' }}" readonly></div>
+        <div class="field"><label for="sgi-detail-intervention">Intervención</label><input id="sgi-detail-intervention" value="{{ $intervention }}" readonly></div>
+        <div class="field"><label for="sgi-detail-person">Técnico / responsable</label><input id="sgi-detail-person" value="{{ $executionDetail->performed_by ?: 'Sin registrar' }}" readonly></div>
+        <div class="field"><label for="sgi-detail-scheduled">Fecha programada</label><input id="sgi-detail-scheduled" value="{{ \Carbon\Carbon::parse($executionDetail->scheduled_on)->format('d/m/Y') }}" readonly></div>
+        <div class="field"><label for="sgi-detail-executed">Fecha de ejecución</label><input id="sgi-detail-executed" value="{{ \Carbon\Carbon::parse($executionDetail->executed_on)->format('d/m/Y') }}" readonly></div>
+        <div class="field maintenance-modal-full"><label for="sgi-detail-observations">Observaciones</label><textarea id="sgi-detail-observations" rows="4" readonly>{{ trim($executionDetail->observations ?? '') !== '' ? $executionDetail->observations : 'Sin observaciones registradas' }}</textarea></div>
+        <div class="field maintenance-modal-full">
+            <label>Constancia PDF</label>
+            @if($executionDetail->evidence_path)
+                <a class="btn secondary" href="{{ route('sgi.evidence', $executionDetail->id) }}">Descargar PDF</a>
+            @else
+                <p class="muted">Sin constancia adjunta.</p>
+            @endif
+        </div>
+    </div>
+    @if($executionDetail->reversed_at)<p class="sgi-message">Esta ejecución fue revertida.</p>@endif
+</section>
+@else
 <section class="module-header">
     <div class="module-header-copy"><h1 class="module-header-title">Observaciones e historial</h1>
         <p class="module-header-subtitle">{{ $element->name }} · {{ $element->area_process ?: 'Sin área' }}@if($element->code) · {{ $element->code }}@endif</p>
@@ -29,7 +61,6 @@
 <section class="card panel-card">
     <h2 class="panel-section-title">{{ $execution ? 'Observación de la ejecución' : 'Historial del activo' }}</h2>
     <p class="muted">Más recientes primero. Las observaciones de ejecución se consultan desde su registro original.</p>
-    @if($execution)<a class="btn btn-ghost" href="{{ route('sgi.elements.observations', $element->id) }}">Ver todo el historial del activo</a>@endif
     @forelse($entries as $entry)
     <article class="sgi-row" id="{{ $entry->kind }}-{{ $entry->id }}">
         <h3 class="panel-section-title">{{ $entry->kind==='execution' ? 'Observación de ejecución' : $categories[$entry->category] }}</h3>
@@ -44,4 +75,5 @@
     @empty<p class="muted">Este activo todavía no tiene observaciones registradas.</p>@endforelse
     <x-panel.pagination :paginator="$entries" label="Paginación del historial" />
 </section>
+@endif
 @endsection

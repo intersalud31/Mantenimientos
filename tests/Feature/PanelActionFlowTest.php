@@ -45,7 +45,7 @@ class PanelActionFlowTest extends TestCase
         $repo = Mockery::mock(MantenimientoRepository::class);
         $repo->shouldReceive('obtenerEvidenciaPorMantenimientoId')
             ->with(55)
-            ->andReturn(['evidencia_pdf' => 'constancias/evidencia.pdf']);
+            ->andReturn(['evidencia_pdf' => 'constancias/evidencia.pdf', 'codigo_activo'=>784, 'fecha_ejecucion'=>'2026-12-22']);
 
         $this->instance(MantenimientoRepository::class, $repo);
 
@@ -56,7 +56,7 @@ class PanelActionFlowTest extends TestCase
             ->assertHeader('cache-control', 'no-store, private');
 
         $this->get(route('panel.evidencia.pdf', ['mantenimientoId' => 55, 'download' => 1]))
-            ->assertDownload('evidencia.pdf');
+            ->assertDownload('TI_Mantenimiento_Activo-784_2026-12-22_'.substr(hash('sha256','constancias/evidencia.pdf'),0,8).'.pdf');
     }
 
     public function test_evidencias_rechazan_rutas_inseguras_y_admiten_rutas_historicas(): void

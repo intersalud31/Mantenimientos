@@ -571,7 +571,7 @@ class PanelController extends Controller
             return $this->redirectConContexto($request, 'panel.hechos')->with('panel_error', 'El archivo de evidencia ya no existe en el servidor.');
         }
 
-        $nombreArchivo = basename(str_replace('\\', '/', $rutaRelativa));
+        $nombreArchivo = \App\Support\EvidenceName::ti($registro['codigo_activo'] ?? null, $registro['fecha_ejecucion'] ?? null, $rutaRelativa);
 
         if ($request->boolean('download')) {
             return $disco->download($rutaRelativa, $nombreArchivo, [

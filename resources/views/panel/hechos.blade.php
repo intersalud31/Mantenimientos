@@ -7,6 +7,20 @@
     @include('panel.partials.dashboard-modern-styles')
     @include('panel.partials.hechos-saas-overrides')
     @include('panel.partials.ti-texto-normal')
+    <style>
+        body.dashboard-modern .maintenance-detail-dialog { box-sizing: border-box; width: min(720px, 100%); padding: 24px; border-radius: 16px; background: #fff; }
+        body.dashboard-modern .maintenance-detail-dialog h2 { margin: 0 0 20px; font-size: 1.35rem; }
+        body.dashboard-modern .maintenance-detail-dialog .maintenance-modal-grid { gap: 16px; }
+        body.dashboard-modern .maintenance-detail-dialog textarea { resize: vertical; }
+        body.dashboard-modern .maintenance-detail-file { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+        body.dashboard-modern .maintenance-detail-file[hidden] { display: none; }
+        body.dashboard-modern .maintenance-detail-file-name { color: #475569; font-size: .9rem; overflow-wrap: anywhere; }
+        body.dashboard-modern .maintenance-detail-file-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        @media (max-width: 520px) {
+            body.dashboard-modern .maintenance-detail-dialog { padding: 18px; }
+            body.dashboard-modern .maintenance-detail-dialog .maintenance-modal-grid { grid-template-columns: 1fr; }
+        }
+    </style>
 </head>
 <body class="dashboard-modern">
 @php
@@ -222,91 +236,31 @@
                 label="Paginación de mantenimientos realizados" />
         </div>
     </section>
-    <div class="modal-panel modal-panel-estatico detalle-realizado-modal" data-detalle-realizado-modal hidden>
+    <div class="modal-panel modal-panel-estatico" data-detalle-realizado-modal hidden>
         <div class="modal-panel-backdrop" data-close-detalle-realizado></div>
-        <div class="modal-panel-dialogo modal-panel-dialogo-operativo modal-panel-dialogo-detalle detalle-realizado-modal-dialogo" role="dialog" aria-modal="true" aria-labelledby="detalle-realizado-titulo">
-            <div class="modal-panel-cabecera">
-                <div class="detalle-realizado-modal-heading">
-                    <span class="detalle-realizado-modal-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M8 3.75V6m8-2.25V6M4.75 9h14.5M6.5 5.25h11A1.75 1.75 0 0 1 19.25 7v10.5A1.75 1.75 0 0 1 17.5 19.25h-11A1.75 1.75 0 0 1 4.75 17.5V7A1.75 1.75 0 0 1 6.5 5.25Zm2.5 7.5h2.25m2.5 0H15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                        </svg>
-                    </span>
-                    <h4 id="detalle-realizado-titulo">Información del mantenimiento realizado</h4>
-                    <p class="modal-panel-texto">Consulta la ejecución, las observaciones registradas y la constancia PDF del cierre realizado.</p>
-                </div>
-                <button type="button" class="modal-panel-cerrar detalle-realizado-modal-close" data-close-detalle-realizado aria-label="Cerrar detalle del mantenimiento">
-                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
-                        <path d="M8 8l8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                    </svg>
-                </button>
-            </div>
-
-            <div class="modal-panel-resumen detalle-realizado-modal-resumen">
-                <article class="modal-panel-resumen-item detalle-realizado-card">
-                    <span>Usuario</span>
-                    <strong data-detalle-modal-usuario>Sin seleccionar</strong>
-                </article>
-                <article class="modal-panel-resumen-item">
-                    <span>Área / Equipo</span>
-                    <strong data-detalle-modal-area>Sin seleccionar</strong>
-                </article>
-                <article class="modal-panel-resumen-item">
-                    <span>Activo</span>
-                    <strong data-detalle-modal-activo>Sin seleccionar</strong>
-                </article>
-                <article class="modal-panel-resumen-item">
-                    <span>Técnico</span>
-                    <strong data-detalle-modal-tecnico>No registrado</strong>
-                </article>
-            </div>
-
-            <div class="modal-panel-grid">
-                <label class="campo-fecha-inline campo-fecha-inline-con-icono">
-                    <span>Fecha programada</span>
-                    <input class="input-fecha-programar" type="text" data-detalle-modal-fecha-programada readonly>
-                </label>
-
-                <label class="campo-fecha-inline campo-fecha-inline-con-icono">
-                    <span>Fecha ejecución</span>
-                    <input class="input-fecha-programar" type="text" data-detalle-modal-fecha-ejecucion readonly>
-                </label>
-
-                <label class="campo-fecha-inline modal-panel-campo-completo">
-                    <span>Observaciones</span>
-                    <textarea rows="5" data-detalle-modal-observaciones readonly></textarea>
-                </label>
-
-                <div class="detalle-realizado-evidencia-wrap modal-panel-campo-completo">
-                    <span class="detalle-realizado-evidencia-label">Constancia PDF</span>
-
-                    <div class="evidencia-pdf-card evidencia-pdf-card-modal" data-detalle-evidencia-card hidden>
-                        <span class="evidencia-pdf-icono detalle-realizado-evidencia-icono">PDF</span>
-                        <div class="evidencia-pdf-copy">
-                            <strong data-detalle-modal-evidencia-nombre>Sin constancia adjunta</strong>
-                            <span>Documento de validación firmado por el colaborador atendido.</span>
-                        </div>
-                        <div class="evidencia-pdf-acciones">
-                            <a class="btn-link secondary" data-detalle-modal-evidencia-ver href="#" target="_blank" rel="noopener noreferrer">Ver</a>
-                            <a class="btn-link" data-detalle-modal-evidencia-descargar href="#">Descargar</a>
+        <div class="modal-panel-dialogo maintenance-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="detalle-realizado-titulo">
+            <h2 id="detalle-realizado-titulo">Detalle del mantenimiento</h2>
+            <div class="maintenance-modal-grid">
+                <div class="field"><label for="detalle-usuario">Usuario</label><input id="detalle-usuario" type="text" data-detalle-modal-usuario readonly></div>
+                <div class="field"><label for="detalle-area">Área / equipo</label><input id="detalle-area" type="text" data-detalle-modal-area readonly></div>
+                <div class="field"><label for="detalle-activo">Activo</label><input id="detalle-activo" type="text" data-detalle-modal-activo readonly></div>
+                <div class="field"><label for="detalle-tecnico">Técnico / responsable</label><input id="detalle-tecnico" type="text" data-detalle-modal-tecnico readonly></div>
+                <div class="field"><label for="detalle-programada">Fecha programada</label><input id="detalle-programada" type="text" data-detalle-modal-fecha-programada readonly></div>
+                <div class="field"><label for="detalle-ejecucion">Fecha de ejecución</label><input id="detalle-ejecucion" type="text" data-detalle-modal-fecha-ejecucion readonly></div>
+                <div class="field maintenance-modal-full"><label for="detalle-observaciones">Observaciones</label><textarea id="detalle-observaciones" rows="4" data-detalle-modal-observaciones readonly></textarea></div>
+                <div class="field maintenance-modal-full">
+                    <label>Acta PDF</label>
+                    <div class="maintenance-detail-file" data-detalle-evidencia-card hidden>
+                        <span class="maintenance-detail-file-name" data-detalle-modal-evidencia-nombre></span>
+                        <div class="maintenance-detail-file-actions">
+                            <a class="btn-link secondary" data-detalle-modal-evidencia-ver href="#" target="_blank" rel="noopener noreferrer">Ver PDF</a>
+                            <a class="btn-link secondary" data-detalle-modal-evidencia-descargar href="#">Descargar</a>
                         </div>
                     </div>
-
-                    <div class="detalle-realizado-evidencia-vacio" data-detalle-evidencia-vacio>
-                        <span class="evidencia-pdf-icono detalle-realizado-evidencia-icono">PDF</span>
-                        <div class="evidencia-pdf-copy">
-                            <strong>Sin constancia adjunta</strong>
-                            <span>No se adjuntó constancia PDF en este mantenimiento.</span>
-                        </div>
-                        <div class="evidencia-pdf-acciones detalle-realizado-pdf-actions">
-                            <span class="btn-link secondary is-disabled" aria-disabled="true">Ver</span>
-                            <span class="btn-link is-disabled" aria-disabled="true">Descargar</span>
-                        </div>
-                    </div>
+                    <div class="maintenance-detail-file-name" data-detalle-evidencia-vacio>Sin acta adjunta.</div>
                 </div>
             </div>
-
-            <div class="actions panel-page-actions detalle-realizado-modal-actions">
+            <div class="maintenance-modal-actions">
                 <button type="button" class="btn" data-close-detalle-realizado>Cerrar</button>
             </div>
         </div>
@@ -360,10 +314,10 @@
             const evidenciaUrl = boton.dataset.detalleEvidenciaUrl || '';
             const evidenciaNombre = boton.dataset.detalleEvidenciaNombre || 'Sin constancia adjunta';
 
-            modalUsuario.textContent = normalizarTextoVisible(boton.dataset.detalleUsuario || 'Sin seleccionar');
-            modalArea.textContent = normalizarTextoVisible(boton.dataset.detalleArea || 'Sin seleccionar', { titleCase: true });
-            modalActivo.textContent = boton.dataset.detalleActivo || 'Sin seleccionar';
-            modalTecnico.textContent = normalizarTextoVisible(boton.dataset.detalleTecnico || 'No registrado', { titleCase: true });
+            modalUsuario.value = normalizarTextoVisible(boton.dataset.detalleUsuario || 'Sin seleccionar');
+            modalArea.value = normalizarTextoVisible(boton.dataset.detalleArea || 'Sin seleccionar', { titleCase: true });
+            modalActivo.value = boton.dataset.detalleActivo || 'Sin seleccionar';
+            modalTecnico.value = normalizarTextoVisible(boton.dataset.detalleTecnico || 'No registrado', { titleCase: true });
             modalFechaProgramada.value = boton.dataset.detalleFechaProgramada || '';
             modalFechaEjecucion.value = boton.dataset.detalleFechaEjecucion || '';
             modalObservaciones.value = normalizarTextoVisible(boton.dataset.detalleObservaciones || 'No registrado');

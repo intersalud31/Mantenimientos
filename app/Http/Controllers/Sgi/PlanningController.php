@@ -205,9 +205,10 @@ final class PlanningController extends Controller
 
     public function evidence(int $id)
     {
-        $path=$this->planning->executionEvidence($this->guard,$id);
+        $evidence=$this->planning->executionEvidence($this->guard,$id);
+        $path=$evidence['path'];
         abort_unless(\Illuminate\Support\Facades\Storage::disk('local')->exists($path),404);
-        return \Illuminate\Support\Facades\Storage::disk('local')->download($path,'constancia.pdf',['Content-Type'=>'application/pdf','X-Content-Type-Options'=>'nosniff']);
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($path,$evidence['name'],['Content-Type'=>'application/pdf','X-Content-Type-Options'=>'nosniff','Cache-Control'=>'private, no-store']);
     }
 
     private function planInput(Request $request): array

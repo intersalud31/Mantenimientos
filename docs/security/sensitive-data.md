@@ -22,6 +22,7 @@
 - Las rutas privadas usan autenticacion y autorizacion.
 - Los formularios POST usan CSRF de Laravel.
 - Las evidencias TI conservan su disco y rutas históricos, pero se sirven mediante la ruta autenticada del panel. Docker ya no expone `public/storage` y no debe crearse `storage:link`; véase ADR 0032.
+- Los nombres de descarga de constancias TI y SGI se generan con datos de la intervención y un sufijo derivado de la ruta. Los archivos mantienen nombres internos aleatorios y sus rutas existentes; no se renombran evidencias históricas.
 - Existen comandos de auditoria y snapshot con validaciones para evitar operar sobre una base no confirmada.
 
 ## Reglas operativas

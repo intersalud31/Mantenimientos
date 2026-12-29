@@ -821,21 +821,45 @@ final class SgiPlanningTest extends TestCase
         $this->get(route('sgi.elements.observations',$element))->assertOk()->assertSee('Leer observación completa')
             ->assertSee('FINAL_COMPLETO')->assertSee('Comentario independiente')->assertSee('Técnico externo')
             ->assertSee('&lt;script&gt;',false)->assertDontSee('<script>alert(',false);
-        $response=$this->get(route('sgi.executed'))->assertOk()->assertSee('Ver detalle')->assertDontSee('FINAL_COMPLETO');
+        $response=$this->get(route('sgi.executed'))->assertOk()->assertSee('Ver detalle')
+            ->assertSee('data-sgi-execution-modal',false)->assertSee('data-sgi-execution-detail',false)
+            ->assertSee('FINAL_COMPLETO')->assertSee('&lt;script&gt;',false)->assertDontSee('<script>alert(',false);
         $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
         self::assertSame(0,$xpath->query('//table/tbody/tr/td[1]//a')->length);
         self::assertSame(0,$xpath->query('//div[contains(@class,"sgi-note-preview")]//a')->length);
         self::assertSame(1,$xpath->query('//table/tbody/tr/td[last()]//*[@data-panel-action-menu-trigger]')->length);
-        self::assertSame(2,$xpath->query('//table/tbody/tr/td[last()]//a[@role="menuitem"]')->length);
+        self::assertSame(1,$xpath->query('//table/tbody/tr/td[last()]//a[@role="menuitem"]')->length);
+        $response->assertDontSee('Historial del activo');
         $response=$this->get(route('sgi.index'))->assertOk();
         $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
         self::assertSame(0,$xpath->query('//table/tbody/tr/td[1]//a')->length);
         self::assertSame(1,$xpath->query('//table/tbody/tr/td[last()]//*[@data-panel-action-menu-trigger]')->length);
         $this->get(route('sgi.elements.observations',['id'=>$element,'execution'=>$execution]))->assertOk()
-            ->assertSee('FINAL_COMPLETO')->assertDontSee('Comentario independiente')->assertSee('Ver todo el historial');
+            ->assertSee('FINAL_COMPLETO')->assertDontSee('Comentario independiente')->assertDontSee('Ver todo el historial')
+            ->assertSee('Detalle del mantenimiento')->assertSee('Técnico externo')->assertSee('14/12/2026');
         self::assertSame($text,DB::table('sgi_executions')->where('id',$execution)->value('observations'));
         self::assertSame(1,DB::table('sgi_element_notes')->count());
         self::assertSame($before,DB::table('sgi_planning_audit')->count());
+        $other=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Otro activo']));
+        $this->get(route('sgi.elements.observations',['id'=>$other,'execution'=>$execution]))->assertNotFound();
+        $this->travelBack();
+    }
+
+    public function test_execution_detail_is_available_without_observations_and_rejects_other_assets(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $element=$this->service()->saveElement(Auth::guard(),$this->element());
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),[
+            'anchor'=>'2026-12-14','rule'=>['mode'=>'dates','dates'=>['2026-12-14']],
+        ]));
+        $row=$this->service()->upcoming(Auth::guard(),'2026-12-14')[0];
+        $schedule=$this->service()->program(Auth::guard(),$row->occurrence_key,1,'2026-12-14');
+        $execution=$this->service()->executeSchedule(Auth::guard(),[
+            'schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Responsable',
+        ]);
+        $this->get(route('sgi.elements.observations',['id'=>$element,'execution'=>$execution]))->assertOk()
+            ->assertSee('Responsable')->assertSee('Sin observaciones registradas')->assertSee('Sin constancia adjunta.')
+            ->assertDontSee('Ver todo el historial');
         $other=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Otro activo']));
         $this->get(route('sgi.elements.observations',['id'=>$other,'execution'=>$execution]))->assertNotFound();
         $this->travelBack();
@@ -1431,6 +1455,63 @@ final class SgiPlanningTest extends TestCase
         $this->travelBack();
     }
 
+    public function test_sgi_cleans_partial_upload_when_storage_fails(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $disk=\Illuminate\Support\Facades\Storage::fake('local');
+        $disk->put('sgi/constancias/historic.pdf','%PDF-1.4 historic');
+        $adapter=\Mockery::mock($disk)->makePartial();
+        $adapter->shouldReceive('putFileAs')->once()->andReturnUsing(function ($directory,$file,$name) use ($disk) {
+            $disk->put($directory.'/'.$name,'partial');
+            return false;
+        });
+        \Illuminate\Support\Facades\Storage::set('local',$adapter);
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'interval','unit'=>'months','every'=>1,'start_is_first'=>true]]));
+        $schedule=$service->program(Auth::guard(),$service->upcoming(Auth::guard(),'2026-12-14')[0]->occurrence_key,1,'2026-12-14');
+        try {
+            $service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona'],
+                \Illuminate\Http\UploadedFile::fake()->createWithContent('test.pdf',"%PDF-1.4\nnew"));
+            self::fail('A failed upload was accepted.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('No fue posible guardar el PDF.',$exception->getMessage());
+        } finally {
+            $this->travelBack();
+        }
+        self::assertSame(['sgi/constancias/historic.pdf'],$disk->allFiles('sgi/constancias'));
+        self::assertSame('%PDF-1.4 historic',$disk->get('sgi/constancias/historic.pdf'));
+        self::assertSame(0,DB::table('sgi_executions')->where('schedule_id',$schedule)->count());
+    }
+
+    public function test_sgi_refuses_to_overwrite_existing_evidence_on_name_collision(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $disk=\Illuminate\Support\Facades\Storage::fake('local');
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'interval','unit'=>'months','every'=>1,'start_is_first'=>true]]));
+        $schedule=$service->program(Auth::guard(),$service->upcoming(Auth::guard(),'2026-12-14')[0]->occurrence_key,1,'2026-12-14');
+        $uuid=\Ramsey\Uuid\Uuid::fromString('11111111-1111-4111-8111-111111111111');
+        $path='sgi/constancias/'.$uuid.'.pdf';
+        $disk->put($path,'%PDF-1.4 historical');
+        \Illuminate\Support\Str::createUuidsUsing(fn ()=>$uuid);
+        try {
+            $service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona'],
+                \Illuminate\Http\UploadedFile::fake()->createWithContent('test.pdf',"%PDF-1.4\nnew"));
+            self::fail('A pre-existing evidence path was overwritten.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('La ruta de evidencia ya existe.', $exception->getMessage());
+        } finally {
+            \Illuminate\Support\Str::createUuidsNormally();
+            $this->travelBack();
+        }
+        self::assertSame('%PDF-1.4 historical',$disk->get($path));
+        self::assertSame(0,DB::table('sgi_executions')->where('schedule_id',$schedule)->count());
+    }
+
     public function test_individual_reversal_preserves_evidence_and_blocks_active_dependents(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
@@ -1444,6 +1525,8 @@ final class SgiPlanningTest extends TestCase
         $first=$service->executeSchedule(Auth::guard(),['schedule_id'=>$schedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona'],$pdf);
         $path=DB::table('sgi_executions')->where('id',$first)->value('evidence_path');
         \Illuminate\Support\Facades\Storage::disk('local')->assertExists($path);
+        $expectedName=\App\Support\EvidenceName::sgi('Inspección', $this->element()['name'], $this->element()['code'] ?? null, '2026-12-14', $path);
+        $this->get(route('sgi.evidence',$first))->assertOk()->assertDownload($expectedName);
         $next=$service->upcoming(Auth::guard(),'2026-12-14')[0];
         $nextSchedule=$service->program(Auth::guard(),$next->occurrence_key,1,'2027-01-14');
         $this->travelTo(\Carbon\Carbon::parse('2027-01-14 10:00:00','America/Bogota'));

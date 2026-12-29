@@ -25,8 +25,12 @@ final class ElementObservationService
             $executions = $this->db->table('sgi_executions as x')
                 ->join('sgi_schedules as s', 's.id', '=', 'x.schedule_id')
                 ->where('s.snapshot->element->id', $id);
+            $executionDetail = null;
             if ($execution !== null) {
-                abort_unless((clone $executions)->where('x.id', $execution)->exists(), 404);
+                $executionDetail = (clone $executions)->where('x.id', $execution)
+                    ->select('x.*', 's.scheduled_on', 's.snapshot')->first();
+                abort_unless($executionDetail, 404);
+                $executionDetail->snapshot = json_decode($executionDetail->snapshot, true, 512, JSON_THROW_ON_ERROR);
                 $executions->where('x.id', $execution);
             }
             $executions->whereNotNull('x.observations')->whereRaw("TRIM(x.observations) <> ''")
@@ -52,7 +56,7 @@ final class ElementObservationService
                 $actorId = (int) substr($entry->actor_reference, strlen('usuario_sistema:'));
                 $entry->registered_by = $entry->actor_name ?: ($actors[$actorId] ?? $entry->actor_reference);
             }
-            return compact('element', 'entries', 'ready', 'execution') + ['categories' => self::CATEGORIES];
+            return compact('element', 'entries', 'ready', 'execution', 'executionDetail') + ['categories' => self::CATEGORIES];
         });
     }
 

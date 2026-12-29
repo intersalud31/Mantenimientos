@@ -509,7 +509,10 @@ final class PlanningService
         try {
             return $this->access->authorized($guard,'sgi.execute',function ($actor) use ($v,$pdf,&$path) {
                 // A retried database transaction must not leave its previous new file behind.
-                if ($path!==null) { \Illuminate\Support\Facades\Storage::disk('local')->delete($path);$path=null; }
+                if ($path!==null) {
+                    if (!\App\Support\EvidenceCleanup::remove('local',$path)) throw new \RuntimeException('No fue posible limpiar la evidencia de un intento anterior.');
+                    $path=null;
+                }
                 $schedule=$this->db->table('sgi_schedules')->where('id',$v['schedule_id'])->lockForUpdate()->first();
                 if (!$schedule || $this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->whereNull('reversed_at')->exists()) throw new DomainException('La actividad no está disponible o ya fue ejecutada.');
                 $snapshot=json_decode($schedule->snapshot,true,512,JSON_THROW_ON_ERROR);
@@ -520,7 +523,9 @@ final class PlanningService
                         throw new DomainException('La ventana de ciclo no coincide con la programación.');
                     }
                     if ($pdf) {
-                        $path='sgi/constancias/'.Str::uuid().'.pdf';
+                        $candidate='sgi/constancias/'.Str::uuid().'.pdf';
+                        if (\Illuminate\Support\Facades\Storage::disk('local')->exists($candidate)) throw new \RuntimeException('La ruta de evidencia ya existe.');
+                        $path=$candidate;
                         if (!\Illuminate\Support\Facades\Storage::disk('local')->putFileAs(dirname($path),$pdf,basename($path))) throw new \RuntimeException('No fue posible guardar el PDF.');
                     }
                     return (new IndividualCycleStore($this->db))->execute((int)$schedule->id,$v['fecha_ejecucion'],$v['performed_by'],
@@ -549,7 +554,9 @@ final class PlanningService
                 } else { $activityId=(int)$activity->id;$version=(int)$activity->version; }
                 $store->append($activityId,$version,'schedule-execute:'.$schedule->id,'execute',(int)$schedule->quantity,'Cumplimiento de actividad programada',$actor);
                 if ($pdf) {
-                    $path='sgi/constancias/'.\Illuminate\Support\Str::uuid().'.pdf';
+                    $candidate='sgi/constancias/'.Str::uuid().'.pdf';
+                    if (\Illuminate\Support\Facades\Storage::disk('local')->exists($candidate)) throw new \RuntimeException('La ruta de evidencia ya existe.');
+                    $path=$candidate;
                     if (!\Illuminate\Support\Facades\Storage::disk('local')->putFileAs(dirname($path),$pdf,basename($path))) throw new \RuntimeException('No fue posible guardar el PDF.');
                 }
                 $values=['schedule_id'=>$schedule->id,'executed_on'=>$v['fecha_ejecucion'],'performed_by'=>trim($v['performed_by']),
@@ -559,7 +566,7 @@ final class PlanningService
                 return $id;
             });
         } catch (\Throwable $error) {
-            if ($path!==null) \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            if ($path!==null) \App\Support\EvidenceCleanup::remove('local',$path);
             throw $error;
         }
     }
@@ -607,12 +614,17 @@ final class PlanningService
         });
     }
 
-    public function executionEvidence(Guard $guard, int $id): string
+    public function executionEvidence(Guard $guard, int $id): array
     {
         return $this->access->authorized($guard,'sgi.read',function () use ($id) {
-            $path=$this->db->table('sgi_executions')->where('id',$id)->value('evidence_path');
+            $row=$this->db->table('sgi_executions as x')->join('sgi_schedules as s','s.id','=','x.schedule_id')
+                ->where('x.id',$id)->first(['x.evidence_path','x.executed_on','s.snapshot']);
+            $path=$row->evidence_path ?? null;
             if (!$path || !preg_match('#^sgi/constancias/[a-f0-9-]+\.pdf$#D',$path)) abort(404);
-            return $path;
+            $snapshot=json_decode($row->snapshot,true);
+            if (!is_array($snapshot)) $snapshot=[];
+            return ['path'=>$path,'name'=>\App\Support\EvidenceName::sgi($snapshot['plan']['intervention'] ?? null,
+                $snapshot['element']['name'] ?? null,$snapshot['element']['code'] ?? null,$row->executed_on,$path)];
         });
     }
 
