@@ -71,6 +71,7 @@ Route::post('/sgi/security', [\App\Http\Controllers\Sgi\SecurityController::clas
     ->middleware(['auth', 'can:sgi.security.manage'])->name('sgi.security.change');
 
 Route::middleware('auth')->prefix('sgi')->group(function () {
+    Route::get('/notificaciones', \App\Http\Controllers\Sgi\NotificationController::class)->middleware('can:sgi.read')->name('sgi.notifications');
     Route::get('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'index'])
         ->whereNumber('id')->middleware('can:sgi.read')->name('sgi.elements.observations');
     Route::post('/elements/{id}/observations', [\App\Http\Controllers\Sgi\ElementObservationController::class, 'store'])

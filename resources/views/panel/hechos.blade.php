@@ -405,8 +405,8 @@
         });
     });
     </script>
-<dialog id="editar-mantenimiento-dialogo" style="width:min(850px,95vw);height:min(90vh,850px);padding:0;border:1px solid #d9e3f2;border-radius:16px">
-    <iframe title="Editar mantenimiento" style="width:100%;height:100%;border:0"></iframe>
+<dialog id="editar-mantenimiento-dialogo" style="box-sizing:border-box;width:min(720px,95vw);height:min(680px,90vh);padding:0;overflow:hidden;border:1px solid #d9e3f2;border-radius:16px">
+    <iframe title="Editar mantenimiento" style="display:block;width:100%;height:100%;border:0"></iframe>
 </dialog>
 <script>
 document.addEventListener('click', function (event) {

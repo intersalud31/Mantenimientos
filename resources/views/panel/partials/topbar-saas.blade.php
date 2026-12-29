@@ -245,7 +245,7 @@
             </form>
         @endif
 
-        @if($module === 'ti')
+        @if(in_array($module, ['ti','sgi'], true))
         <div class="app-notifications-menu" data-topbar-menu>
             <button
                 type="button"
@@ -286,7 +286,7 @@
                                 @if (!empty($notification['route']) && Route::has($notification['route']))
                                     <a
                                         class="app-notification-action"
-                                        href="{{ $periodoQuery !== [] ? route($notification['route'], $periodoQuery) : route($notification['route']) }}"
+                                        href="{{ route($notification['route'], $notification['route_params'] ?? $periodoQuery) }}"
                                         data-app-sidebar-link
                                     >
                                         {{ $notification['link_label'] ?? 'Ver' }}

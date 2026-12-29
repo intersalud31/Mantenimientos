@@ -33,7 +33,7 @@
             <label>Frecuencia<span>{{ \App\Services\Sgi\PlanningOptions::label($editRule) }} (configuración conservada)</span></label>
             <input type="hidden" name="frequency" value="preserve">
             @else
-            <label>Frecuencia<select name="frequency" required>@foreach($frequencies as $value=>$label)@if(in_array($value,['weekly','monthly','bimonthly','quarterly','semiannual','annual','twice_monthly'],true))<option value="{{ $value }}" @selected(old('frequency',$editFrequency)===$value)>{{ $value==='twice_monthly' ? 'Dos veces al mes' : $label }}</option>@endif @endforeach</select></label>
+            <label>Frecuencia<select name="frequency" required>@foreach($frequencies as $value=>$label)@if(in_array($value,['weekly','monthly','bimonthly','quarterly','semiannual','annual','twice_monthly'],true))<option value="{{ $value }}" @selected(old('frequency',$editFrequency)===$value)>{{ $label }}</option>@endif @endforeach</select></label>
             @endif
             <input type="hidden" name="{{ $planActiveField }}" value="{{ $planEdit?->active ?? 1 }}">
             <input type="hidden" name="document_policy" value="{{ $planEdit?->document_policy ?? 'optional' }}">

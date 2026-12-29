@@ -10,7 +10,7 @@ final class PlanningOptions
         'daily'=>'Diaria', 'weekly'=>'Semanal', 'fortnightly'=>'Cada dos semanas',
         'monthly'=>'Mensual', 'bimonthly'=>'Bimestral (cada dos meses)', 'quarterly'=>'Trimestral',
         'semiannual'=>'Semestral', 'annual'=>'Anual',
-        'twice_monthly'=>'Bimensual (dos veces al mes: 1–15 / 16–fin)',
+        'twice_monthly'=>'Bimensual (dos veces al mes)',
         'interval'=>'Intervalo personalizado', 'calendar'=>'Meses / periodos específicos', 'dates'=>'Fechas exactas',
     ];
 

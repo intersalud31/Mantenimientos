@@ -39,6 +39,49 @@ final class SgiPlanningTest extends TestCase
 
     private function spaces(): \App\Services\Sgi\SpaceService { return app(\App\Services\Sgi\SpaceService::class); }
 
+    public function test_sgi_notifications_include_location_activities_and_deduplicate_scheduled_today(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala notificaciones');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1]));
+        $location=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['entry_kind'=>'intervention','unit_count'=>1,'name'=>'Pintura']))[0];
+        foreach ([$ids[0],$location] as $id) $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),[
+            'quantity'=>1,'anchor'=>'2026-12-14','intervention'=>$id===$location ? 'Mantenimiento de la ubicación' : 'Inspección',
+            'rule'=>['mode'=>'interval','unit'=>'years','every'=>1,'start_is_first'=>true],
+        ]));
+        $rows=collect($this->service()->upcoming(Auth::guard(),'2026-12-14'));
+        self::assertCount(2,$rows);
+        $this->service()->program(Auth::guard(),$rows->first()->occurrence_key,1,'2026-12-14');
+        $data=app(\App\Services\Sgi\NotificationService::class)->collect(Auth::guard(),'2026-12-14');
+        self::assertSame(2,$data['total']);
+        self::assertCount(2,$data['groups']['upcoming']);
+        self::assertCount(1,$data['groups']['today']);
+        $this->get(route('sgi.notifications',['category'=>'upcoming']))->assertOk()->assertSee('Pintura')->assertSee('Aire acondicionado')->assertSee('Notificaciones');
+        $this->get(route('sgi.notifications',['category'=>'today']))->assertOk()->assertSee('14/12/2026');
+        $this->get(route('sgi.notifications',['category'=>'invalid']))->assertSessionHasErrors('category');
+        $this->actingAs(User::findOrFail(2));
+        $this->get(route('sgi.notifications',['category'=>'today']))->assertForbidden();
+    }
+
+    public function test_sgi_notification_date_boundaries_and_cancelled_access(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala límites');
+        foreach (['2026-12-13','2026-12-21','2026-12-22'] as $date) {
+            $id=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>1,'name'=>'Equipo '.$date]))[0];
+            $this->service()->savePlan(Auth::guard(),array_replace($this->plan($id),['quantity'=>1,'anchor'=>$date,
+                'rule'=>['mode'=>'interval','unit'=>'years','every'=>1,'start_is_first'=>true]]));
+        }
+        $data=app(\App\Services\Sgi\NotificationService::class)->collect(Auth::guard(),'2026-12-14');
+        self::assertSame(2,$data['total']);
+        self::assertCount(1,$data['groups']['overdue']);
+        self::assertCount(1,$data['groups']['upcoming']);
+        self::assertSame('2026-12-21',$data['groups']['upcoming'][0]['expected']);
+        $this->get(route('sgi.notifications',['category'=>'overdue']))->assertOk()->assertSee('Equipo 2026-12-13')->assertDontSee('Equipo 2026-12-21');
+        DB::table('usuarios_sistema')->where('id',1)->update(['estado'=>0]);
+        $this->get(route('sgi.notifications',['category'=>'overdue']))->assertForbidden();
+    }
+
     public function test_asset_summary_retains_distinct_historical_location_references(): void
     {
         foreach (['Archivo','Recepción'] as $area) {
@@ -67,6 +110,8 @@ final class SgiPlanningTest extends TestCase
             ->assertSee('Oficina A')->assertSee('Oficina B')->assertDontSee('Archivador inactivo')->assertDontSee('Actividad de sala')
             ->assertDontSee('Fecha programada')->assertDontSee('SGI-');
         $response->assertSee('asset-locations-table',false)->assertSee('scope="rowgroup"',false)
+            ->assertSee('data-panel-live-search="true"',false)->assertSee('data-panel-live-search-target="#asset-results"',false)
+            ->assertSee('data-panel-filter-live-field',false)->assertSee('name="page" value="1"',false)
             ->assertViewHas('inventory',fn ($inventory)=>count($inventory['groups'])===1 && $inventory['groups'][0]['quantity']===5
                 && count($inventory['groups'][0]['sites'])===1
                 && array_column($inventory['groups'][0]['sites'][0]['locations'],'location')===['Oficina A','Oficina B']
@@ -1594,7 +1639,7 @@ final class SgiPlanningTest extends TestCase
         $this->get('/sgi')->assertOk()->assertSee('Cronograma')->assertSee('Botiquines de prueba')
             ->assertSee('Navegación principal')->assertSee('Mantenimiento e inspección SGI')->assertSee('data-app-sidebar-toggle',false)
             ->assertSee('Ocultar opciones')->assertSee('href="'.route('sgi.upcoming').'"',false)
-            ->assertDontSee('Notificaciones</span>',false)->assertDontSee('Módulo TI</strong>',false);
+            ->assertSee('Notificaciones</span>',false)->assertDontSee('Módulo TI</strong>',false);
         self::assertSame(0,DB::table('sgi_activities')->count());
         $response=$this->post(route('sgi.propose'),['year'=>2026])->assertRedirect();
         $id=DB::table('sgi_proposals')->value('id');

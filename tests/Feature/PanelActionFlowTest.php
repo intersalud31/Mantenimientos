@@ -429,6 +429,7 @@ class PanelActionFlowTest extends TestCase
 
     public function test_reversion_de_acciones_redirecciona_con_mensaje(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-14 10:00:00', 'America/Bogota'));
         $this->actingAs($this->makeLegacyUser(1003, 'Admin Reversion', 'reversion@example.com', 'admin'));
 
         $fechaProgramada = now()->addWeekdays(3)->format('Y-m-d');
