@@ -15,7 +15,8 @@ final class DashboardController extends Controller
         $input = $request->validate([
             'anio'=>['required','integer','between:1900,2199'], 'mes'=>['nullable','integer','between:0,12'],
             'semestre'=>['nullable','integer','in:0,1,2'], 'page'=>['nullable','integer','min:1','max:100000'],
-            'tipo'=>['required','in:activos,no_exigibles,required,scheduled,on_time,performed,late,executed,programmed,pending,cancelled'],
+            'tipo'=>['required','in:activos,no_exigibles,activos_sin_intervencion,required,scheduled,on_time,performed,late,executed,programmed,pending,cancelled'],
+            'q'=>['nullable','string','max:200'], 'ubicacion'=>['nullable','regex:/^(sin_asignar|[1-9][0-9]*)$/'],
         ]);
         try {
             $month = array_key_exists('mes', $input) ? (int) $input['mes'] : null;
@@ -23,13 +24,21 @@ final class DashboardController extends Controller
         } catch (\InvalidArgumentException|\OverflowException $error) {
             throw \Illuminate\Validation\ValidationException::withMessages(['anio'=>'No se puede calcular ese periodo dentro de los límites de generación SGI.']);
         }
-        $labels = ['activos'=>'Unidades físicas activas', 'no_exigibles'=>'Activos no exigibles', 'required'=>'Intervenciones a realizar',
+        $labels = ['activos'=>'Unidades físicas activas', 'no_exigibles'=>'Activos no exigibles', 'activos_sin_intervencion'=>'Activos sin intervención prevista', 'required'=>'Intervenciones a realizar',
             'scheduled'=>'Intervenciones programadas', 'on_time'=>'Cumplidas a tiempo', 'performed'=>'Ejecuciones realizadas',
             'late'=>'Ejecuciones con retraso', 'executed'=>'Ejecutadas de las previstas', 'programmed'=>'Programadas pendientes',
             'pending'=>'Pendientes de programar', 'cancelled'=>'Intervenciones canceladas'];
         $type = $input['tipo'];
-        if (in_array($type, ['activos','no_exigibles'], true)) {
-            $elements = $type === 'activos' ? $report['elements'] : $report['notRequired'];
+        if ($type === 'activos') {
+            $inventory=app(\App\Services\Sgi\AssetInventorySummary::class)->summarize($guard,$report['elements'],$input['q'] ?? '',$input['ubicacion'] ?? '');
+            $page=(int)($input['page'] ?? 1);
+            $rows=new LengthAwarePaginator(array_slice($inventory['groups'],($page-1)*20,20),count($inventory['groups']),20,$page,
+                ['path'=>route('sgi.dashboard.detail'),'query'=>$request->query()]);
+            return view('sgi.dashboard-assets',['report'=>$report,'inventory'=>$inventory,'rows'=>$rows,'totalQuantity'=>$inventory['filtered'],'search'=>$input['q'] ?? '',
+                'location'=>$input['ubicacion'] ?? '']);
+        }
+        if (in_array($type, ['activos','no_exigibles','activos_sin_intervencion'], true)) {
+            $elements = match ($type) { 'activos' => $report['elements'], 'activos_sin_intervencion' => $report['notRequiredAssets'], default => $report['notRequired'] };
             $items = array_map(static fn ($element) => ['snapshot'=>['element'=>(array) $element, 'plan'=>[]],
                 'end'=>null, 'scheduled_on'=>null, 'executed_on'=>null, 'quantity'=>$type === 'activos' ? (int) $element->quantity : 1], $elements);
         } else {

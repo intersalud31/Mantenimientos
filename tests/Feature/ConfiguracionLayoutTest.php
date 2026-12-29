@@ -65,8 +65,8 @@ class ConfiguracionLayoutTest extends TestCase
         $response = $this->get(route('panel.configuracion'));
 
         $response->assertOk();
-        $response->assertSee(route('panel.configuracion.estados'), false);
-        $response->assertSee(route('panel.configuracion.tecnicos'), false);
+        $response->assertDontSee('href="'.route('panel.configuracion.estados').'"', false);
+        $response->assertDontSee('href="'.route('panel.configuracion.tecnicos').'"', false);
         $response->assertSee('Registrar técnico');
         $response->assertSee('Técnicos activos');
         $response->assertSee('Giuliano');
@@ -168,7 +168,7 @@ class ConfiguracionLayoutTest extends TestCase
         $response->assertSee('Pendiente por programar');
         $response->assertSee('Realizado');
         $response->assertDontSee('Registrar técnico');
-        $response->assertSee(route('panel.configuracion.tecnicos'), false);
+        $response->assertDontSee('href="'.route('panel.configuracion.tecnicos').'"', false);
         $response->assertSee('Buscar equipo');
         $response->assertSee('Cambiar estado del mantenimiento');
         $response->assertSee(route('panel.configuracion.preview'), false);

@@ -62,8 +62,6 @@
 
     $configSidebarEntries = [
         ['type' => 'link', 'label' => 'Usuarios', 'route' => 'panel.configuracion.cuentas', 'icon' => 'US', 'permission' => 'manage-access-accounts'],
-        ['type' => 'link', 'label' => 'Gestión de estados', 'route' => 'panel.configuracion.estados', 'icon' => 'GE', 'permission' => 'access-panel'],
-        ['type' => 'link', 'label' => 'Técnicos', 'route' => 'panel.configuracion.tecnicos', 'icon' => 'TE', 'permission' => 'access-panel'],
     ];
 
     $sgiSidebarEntries = [

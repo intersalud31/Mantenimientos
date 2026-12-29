@@ -146,6 +146,8 @@ final class SemesterDashboardService
                 if (!isset($requiredElements[(int) $element->id]) && !in_array((int) $element->id, $reviewPlans, true)) $notRequired[] = $element;
             }
             $totals['not_required'] = count($notRequired);
+            $notRequiredAssets = array_values(array_filter($notRequired, static fn ($element) => $element->mode !== 'space'));
+            $totals['not_required_assets'] = count($notRequiredAssets);
             $recent = [];
             $appendMovement = static function ($record, array $snapshot, string $type) use (&$recent, $from, $until): void {
                 $date = CarbonImmutable::parse($record->created_at, config('app.timezone'))->timezone('America/Bogota');
@@ -182,7 +184,7 @@ final class SemesterDashboardService
             return ['year' => $year, 'semester' => $semester, 'month' => $month, 'from' => $from, 'until' => $until, 'totals' => $totals,
                 'indicators' => $indicators, 'monthly' => $monthly, 'indicatorDetails' => $details, 'priority' => array_slice($priority, 0, 5),
                 'compliance' => $totals['required'] > 0 ? (int) round(100 * $totals['executed'] / $totals['required']) : 0,
-                'rows' => $rows, 'notRequired' => $notRequired, 'reviewPlans' => array_keys($reviewPlans), 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
+                'rows' => $rows, 'notRequired' => $notRequired, 'notRequiredAssets' => $notRequiredAssets, 'reviewPlans' => array_keys($reviewPlans), 'elements' => $elements->where('active', 1)->where('mode','<>','space')->values()->all(),
                 'recent' => array_slice($recent, 0, 10)];
         });
     }

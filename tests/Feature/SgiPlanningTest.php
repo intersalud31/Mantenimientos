@@ -39,6 +39,45 @@ final class SgiPlanningTest extends TestCase
 
     private function spaces(): \App\Services\Sgi\SpaceService { return app(\App\Services\Sgi\SpaceService::class); }
 
+    public function test_asset_summary_retains_distinct_historical_location_references(): void
+    {
+        foreach (['Archivo','Recepción'] as $area) {
+            $this->service()->saveElement(Auth::guard(),array_replace($this->element(),[
+                'name'=>'Silla','mode'=>'individual','quantity'=>1,'space_id'=>null,'area_process'=>$area,'location'=>'Sede central',
+            ]));
+        }
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>'activos','ubicacion'=>'sin_asignar']))
+            ->assertOk()->assertViewHas('totalQuantity',2)->assertSee('referencia histórica: Archivo · Sede central')
+            ->assertSee('referencia histórica: Recepción · Sede central')
+            ->assertViewHas('inventory',fn ($inventory)=>count($inventory['groups'][0]['locations'])===2);
+    }
+
+    public function test_asset_summary_counts_units_filters_locations_and_ignores_plans_and_non_assets(): void
+    {
+        $a=$this->newSpace('Oficina A'); $b=$this->newSpace('Oficina B');
+        $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($a),['unit_count'=>2,'name'=>'Silla']));
+        $historical=$this->historicalGroup($b,3,'silla');
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($ids[0]),['quantity'=>1]));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($ids[0]),['quantity'=>1,'intervention'=>'Inspección']));
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Archivador inactivo','active'=>0]));
+        $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Actividad de sala','mode'=>'space','quantity'=>1]));
+        $query=['anio'=>2026,'mes'=>0,'tipo'=>'activos'];
+        $response=$this->get(route('sgi.dashboard.detail',$query))->assertOk()->assertViewHas('totalQuantity',5)
+            ->assertSee('unidades físicas activas en total')->assertSee('5 unidades en los resultados')
+            ->assertSee('Oficina A')->assertSee('Oficina B')->assertDontSee('Archivador inactivo')->assertDontSee('Actividad de sala')
+            ->assertDontSee('Fecha programada')->assertDontSee('SGI-');
+        $response->assertSee('asset-locations-table',false)->assertSee('scope="rowgroup"',false)
+            ->assertViewHas('inventory',fn ($inventory)=>count($inventory['groups'])===1 && $inventory['groups'][0]['quantity']===5
+                && count($inventory['groups'][0]['sites'])===1
+                && array_column($inventory['groups'][0]['sites'][0]['locations'],'location')===['Oficina A','Oficina B']
+                && array_column($inventory['groups'][0]['sites'][0]['locations'],'quantity')===[2,3]);
+        $this->get(route('sgi.dashboard.detail',$query+['q'=>'SIL','ubicacion'=>(string)$b]))->assertOk()
+            ->assertViewHas('totalQuantity',3)->assertViewHas('inventory',fn ($inventory)=>$inventory['total']===5)->assertSee('3 unidades en los resultados')
+            ->assertSee('name="mes" value="0"',false);
+        self::assertSame(5,$this->semesterDashboard(2026,0)['totals']['active_elements']);
+        self::assertSame(3,(int)DB::table('sgi_elements')->where('id',$historical)->value('quantity'));
+    }
+
     public function test_schedule_create_bulk_codes_first_date_and_retry(): void
     {
         $space=$this->newSpace('Sala alta nueva');
@@ -96,12 +135,16 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(6,DB::table('sgi_plans')->count());
         $rules=DB::table('sgi_plans')->orderBy('id')->pluck('rule')->map(fn ($rule)=>json_decode($rule,true))->all();
         self::assertSame(['purchase','purchase','purchase','last_maintenance','last_maintenance','last_maintenance'],array_column($rules,'reference_kind'));
+        $planIds=DB::table('sgi_plans')->orderBy('id')->pluck('id')->all();
+        $this->get(route('sgi.index',['plan_edit'=>$planIds[0]]))->assertOk()->assertSee('Fecha de compra');
+        $this->get(route('sgi.index',['plan_edit'=>$planIds[3]]))->assertOk()->assertSee('Último mantenimiento');
         self::assertSame(0,DB::table('sgi_executions')->count());
         $rows=$this->service()->upcoming(Auth::guard(),'2026-12-26');
         self::assertCount(6,$rows);
         foreach ($rows as $row) self::assertSame('2027-01-02',$row->scheduled_start);
         Schema::table('sgi_plans',fn (Blueprint $table)=>$table->string('initial_reference_type',20)->nullable());
         self::assertSame(6,DB::table('sgi_plans')->whereNull('initial_reference_type')->count());
+        $this->get(route('sgi.index',['plan_edit'=>$planIds[3]]))->assertOk()->assertSee('Último mantenimiento');
         $rows=$this->service()->upcoming(Auth::guard(),'2026-12-26');
         self::assertCount(6,$rows);
         foreach ($rows as $row) self::assertSame('2027-01-02',$row->scheduled_start);
@@ -568,7 +611,9 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(0,DB::table('sgi_schedules')->count());
         self::assertSame(3,$this->service()->catalog(Auth::guard())['elements']->count());
         self::assertSame(3,$this->spaces()->detail(Auth::guard(),$space)['spaceElements']->count());
-        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado')->assertSee('SGI-');
+        $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado')
+            ->assertDontSee('Identificador SGI')->assertDontSee('SGI-'.str_pad((string)$ids[0],6,'0',STR_PAD_LEFT))
+            ->assertSee(route('sgi.spaces.element',$ids[0]),false);
         $this->get(route('sgi.index'))->assertOk()->assertSee('Sala de prueba');
         try { $this->spaces()->addUnits(Auth::guard(),array_replace($input,['unit_count'=>4]));self::fail('Reused request expected'); }
         catch (\DomainException) { self::assertSame(3,DB::table('sgi_elements')->count()); }
@@ -857,9 +902,10 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(3,$annual['indicators']['performed']);
         self::assertSame(40,$annual['indicators']['compliance_rate']);
         self::assertCount(12,$annual['monthly']);
-        $annualPage=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>0]))->assertOk()->assertSee('Cumplimiento a tiempo')->assertSee('40%')->assertSee('Detalle por mes');
-        $annualPage->assertDontSee('data-semester-count="executed"',false)->assertSee('Ejecutadas de las previstas');
-        foreach (['activos','no_exigibles','required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'] as $type) {
+        $annualPage=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>0]))->assertOk()->assertSee('Resumen anual de 2026')->assertSee('Cumplimiento a tiempo')->assertSee('40%')->assertSee('Detalle por mes')
+            ->assertDontSee('Consultar semestre')->assertDontSee('Semestre (si no hay mes)');
+        $annualPage->assertSee('data-semester-count="executed"',false)->assertSee('Intervenciones previstas que fueron ejecutadas.');
+        foreach (['activos','activos_sin_intervencion','required','scheduled','on_time','performed','late','executed','programmed','pending','cancelled'] as $type) {
             $annualPage->assertSee('href="'.e(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>$type])).'"',false);
         }
         $this->get(route('sgi.dashboard.detail',['anio'=>2026,'mes'=>0,'tipo'=>'performed']))->assertOk()->assertViewHas('totalQuantity',3);
@@ -903,6 +949,7 @@ final class SgiPlanningTest extends TestCase
         $service->executeSchedule(Auth::guard(),['schedule_id'=>$done,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Prueba']);
         $before=DB::table('sgi_planning_audit')->count();
         $response=$this->get(route('sgi.dashboard',['anio'=>2026,'mes'=>12]))->assertOk()
+            ->assertSee('Diciembre de 2026')->assertSee('1 al 31 de diciembre de 2026')->assertSee('Por programar')
             ->assertSee('Intervenciones por atender')->assertSee('Actividad reciente')->assertSee('reportes-distribution-chart',false)
             ->assertSee('Vencida · Programada')->assertDontSee('Seguimiento de las intervenciones SGI');
         $response->assertViewHas('report',function ($report) use ($upcoming) {
@@ -920,7 +967,7 @@ final class SgiPlanningTest extends TestCase
             ->assertViewHas('report',fn ($report)=>$report['priority']===[])->assertSee('No hay intervenciones pendientes en este período.');
         $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2,'mes'=>'']))->assertOk()
             ->assertViewHas('report',fn ($report)=>$report['month']===null && $report['from']==='2026-07-01')
-            ->assertSee('name="semestre" value="2"',false)->assertSee('Segundo semestre');
+            ->assertDontSee('name="semestre"',false)->assertSee('data-legacy-semester',false)->assertSee('Segundo semestre');
         self::assertSame($before,DB::table('sgi_planning_audit')->count());
         self::assertSame(2,DB::table('sgi_schedules')->count());
         $this->travelBack();
@@ -991,7 +1038,7 @@ final class SgiPlanningTest extends TestCase
         self::assertCount(2,$report['rows']);
         self::assertCount(2,$report['recent']);
         $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2]))->assertOk()
-            ->assertSee('Período')->assertSee('50%')->assertSee('Estado de las intervenciones')->assertSee('Actividad reciente')
+            ->assertSee('Periodo')->assertSee('50%')->assertSee('Estado de las intervenciones')->assertSee('Actividad reciente')
             ->assertSee('sgi-metric-grid',false)->assertSee('reportes-distribution-chart',false);
         foreach($before as $table=>$values)self::assertSame($values,DB::table($table)->get()->toJson(),$table);
         $this->travelBack();
@@ -1090,14 +1137,21 @@ final class SgiPlanningTest extends TestCase
             'anchor'=>'2026-12-14','rule'=>['mode'=>'interval','unit'=>'years','every'=>1],
         ]));
         $this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Sin plan']));
+        $location=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Actividad de ubicación','mode'=>'space','quantity'=>1]));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($location),[
+            'quantity'=>1,'anchor'=>'2026-12-14','rule'=>['mode'=>'interval','unit'=>'years','every'=>1],
+        ]));
         $report=$this->semesterDashboard();
         self::assertSame(4,$report['totals']['active_elements']);
-        self::assertSame(1,$report['totals']['not_required']);
+        self::assertSame(2,$report['totals']['not_required']);
+        self::assertSame(1,$report['totals']['not_required_assets']);
         self::assertSame(1,$report['totals']['without_plan']);
         self::assertSame(0,$report['totals']['required']);
         self::assertSame(0,$report['compliance']);
         $this->get(route('sgi.dashboard',['anio'=>2026,'semestre'=>2,'detalle'=>'no_exigibles']))->assertOk()
-            ->assertViewHas('detailRows',fn($rows)=>$rows->total()===1);
+            ->assertViewHas('detailRows',fn($rows)=>$rows->total()===2);
+        $this->get(route('sgi.dashboard.detail',['anio'=>2026,'semestre'=>2,'tipo'=>'activos_sin_intervencion']))
+            ->assertOk()->assertViewHas('totalQuantity',1)->assertDontSee('Actividad de ubicación');
         $this->getJson(route('sgi.dashboard',['semestre'=>3]))->assertUnprocessable();
         $this->getJson(route('sgi.dashboard',['detalle_page'=>0]))->assertUnprocessable();
         $this->getJson(route('sgi.dashboard',['anio'=>2199]))->assertUnprocessable();
