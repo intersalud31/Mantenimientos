@@ -606,7 +606,11 @@ document.addEventListener('DOMContentLoaded', () => {
             };
 
             const syncUrl = (url) => {
-                window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+                if (document.body.classList.contains('sgi') && window.history.state?.sgiEditModal) return;
+                if (document.body.classList.contains('sgi') && !url.hash && url.pathname === window.location.pathname) {
+                    url.hash = window.location.hash;
+                }
+                window.history.replaceState(document.body.classList.contains('sgi') ? window.history.state : {}, '', `${url.pathname}${url.search}${url.hash}`);
             };
 
             const replaceTarget = (html) => {
@@ -644,6 +648,11 @@ document.addEventListener('DOMContentLoaded', () => {
                         },
                         signal: controller.signal,
                     });
+
+                    if (document.body.classList.contains('sgi') && response.redirected && new URL(response.url).pathname === '/login') {
+                        window.location.assign(response.url);
+                        return;
+                    }
 
                     if (!response.ok) {
                         throw new Error(`HTTP ${response.status}`);
@@ -1270,7 +1279,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const closeModal = () => {
-            if (document.body.classList.contains('sgi')) {
+            if (document.body.classList.contains('sgi') && !window.history.state?.sgiEditModal) {
                 const url = new URL(window.location.href);
                 url.searchParams.delete('element_edit');
                 url.searchParams.delete('plan_edit');
@@ -1557,6 +1566,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (form && submitButton) {
             form.addEventListener('submit', () => {
+                if (form.matches('[data-sgi-form]')) return;
                 submitButton.disabled = true;
                 submitButton.textContent = 'Guardando...';
                 closeDatePicker(false);
@@ -1578,7 +1588,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
 
-        document.addEventListener('keydown', (event) => {
+        const handleModalKeydown = (event) => {
+            if (!modal.isConnected) {
+                document.removeEventListener('keydown', handleModalKeydown);
+                return;
+            }
             if (event.key !== 'Escape' || modal.hidden) {
                 return;
             }
@@ -1593,7 +1607,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!datePickerOpen) {
                 closeModal();
             }
-        });
+        };
+        document.addEventListener('keydown', handleModalKeydown);
 
         if (!modal.hidden) {
             modal.setAttribute('aria-hidden', 'false');
@@ -1644,4 +1659,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.addEventListener('panel:users-updated', refreshInteractiveBindings);
     refreshInteractiveBindings();
+    if (document.body.classList.contains('sgi')) require('./sgi-navigation').installSgiNavigation(window, document);
 });

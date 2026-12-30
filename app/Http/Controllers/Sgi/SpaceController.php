@@ -59,6 +59,14 @@ final class SpaceController extends Controller
         return redirect()->route('sgi.index',array_filter(['q'=>$context['q'] ?? null]))->with('success','Equipo retirado correctamente.');
     }
 
+    public function retirePlan(Request $request, int $id, int $plan, \App\Services\Sgi\PlanningService $planning)
+    {
+        $context=$request->validate(['from'=>['nullable','in:cronograma'],'q'=>['nullable','string','max:200']]);
+        try { $planning->retirePlan($this->guard,$id,$plan,$request->all()); }
+        catch (DomainException $e) { throw ValidationException::withMessages(['plan'=>$e->getMessage()]); }
+        return redirect()->route('sgi.spaces.element',array_filter(['id'=>$id]+$context))->with('success','Plan retirado y programaciones pendientes canceladas.');
+    }
+
     public function updateQuantity(Request $request, int $id)
     {
         try { $this->spaces->updateQuantity($this->guard,$id,$request->all()); }

@@ -59,7 +59,7 @@ final class PlanningController extends Controller
         $planEdit=$data['plans']->firstWhere('id',$v['plan_edit'] ?? 0);
         $elementEdit=$data['elements']->firstWhere('id',$planEdit?->element_id ?? $v['element_edit'] ?? 0);
         if (!$planEdit && $elementEdit) {
-            $matching=$data['plans']->where('element_id',$elementEdit->id);
+            $matching=$data['plans']->where('element_id',$elementEdit->id)->where('active',1);
             if ($matching->count()===1) $planEdit=$matching->first();
         }
         $editRule=$planEdit ? json_decode($planEdit->rule,true,512,JSON_THROW_ON_ERROR) : [];
@@ -142,6 +142,16 @@ final class PlanningController extends Controller
             $input=$this->planInput($request);
             $this->planning->savePlan($this->guard,$input);
             return redirect()->route('sgi.index')->with('success','Plan guardado. No se generaron actividades automáticamente.');
+        });
+    }
+
+    public function assignPlans(Request $request, \App\Services\Sgi\SpaceService $spaces)
+    {
+        $context=$request->validate(['q'=>['nullable','string','max:200']]);
+        return $this->write(function () use ($request,$spaces,$context) {
+            $ids=$spaces->assignPlans($this->guard,$request->all());
+            return redirect()->route('sgi.index',array_filter($context,fn($value)=>$value!==null && $value!==''))
+                ->with('success',count($ids).' planes individuales asignados.');
         });
     }
 

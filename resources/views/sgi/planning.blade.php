@@ -28,7 +28,7 @@ body.sgi .sgi-unit-row:first-child {border-top:0}
             $element = $row['element'];
             $plan = $row['plan'];
         @endphp
-        <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ $element->name }}@if(count($display['members']) === 1 && $element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
+        <tr><td class="table-row-number">{{ $loop->iteration }}</td><td>{{ \App\Support\Sgi\AssetDisplayName::label($element->name, $display['quantity'] > 1) }}@if(count($display['members']) === 1 && $element->code)<br><span class="mini">{{ $element->code }}</span>@endif @if(!$element->active)<br><span class="mini">(Inactivo)</span>@endif</td>
             <td>{{ $element->area_process ?? 'Sin registrar' }}</td><td>{{ $element->location ?? 'Sin registrar' }}</td><td>{{ $display['quantity'] }}</td>
             <td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan?->intervention] ?? $plan?->intervention ?? 'Sin plan' }}</td><td>{{ $plan?->responsible_process ?? 'Sin registrar' }}</td>
             <td>{{ $plan?->provider_personnel ?? 'Sin registrar' }}</td><td>{{ $row['frequency'] }}@if($plan && !$plan->active)<br><span>Plan inactivo</span>@endif</td>
@@ -48,14 +48,22 @@ body.sgi .sgi-unit-row:first-child {border-top:0}
                     }
                 @endphp
                 @if($multiple)
-                    <button type="button" class="btn btn-ghost" data-sgi-units-toggle="{{ $groupKey }}" aria-expanded="false" aria-controls="{{ $groupKey }}">Ver equipos</button>
+                    @php
+                        $groupActions=[['label'=>'Ver equipos','type'=>'button','attributes'=>['data-sgi-units-toggle'=>$groupKey,'aria-expanded'=>'false','aria-controls'=>$groupKey]]];
+                        if (!$plan && $element->active && \Illuminate\Support\Facades\Gate::allows('sgi.plan')) {
+                            $bulkUnits=collect($display['members'])->values()->map(fn ($member,$index)=>['id'=>$member['element']->id,'version'=>$member['element']->version,'label'=>\App\Support\Sgi\AssetDisplayName::unit($member['element']->name,$index+1),'code'=>$member['element']->code])->all();
+                            $bulkData=base64_encode(json_encode(['units'=>$bulkUnits,'name'=>\App\Support\Sgi\AssetDisplayName::label($element->name,true),'location'=>implode(' · ',array_filter([$element->area_process,$element->location]))],JSON_THROW_ON_ERROR));
+                            $groupActions[]=['label'=>'Asignar plan','type'=>'button','attributes'=>['data-sgi-bulk-open'=>true,'data-group'=>$bulkData]];
+                        }
+                    @endphp
+                    <x-panel.action-menu menu-id="{{ $groupKey }}-menu" label="Acciones del grupo" :actions="$groupActions" />
                 @else
                     <x-panel.action-menu menu-id="sgi-element-actions-{{ $element->id }}-{{ $loop->index }}" label="Acciones del equipo o activo" :actions="$elementActions" />
                 @endif
             </td></tr>
             @if($multiple)
             <tr id="{{ $groupKey }}" data-sgi-units-row hidden><td colspan="10" class="sgi-units-cell">
-                <div class="sgi-units-list" aria-label="Equipos de {{ $element->name }}">
+                    <div class="sgi-units-list" aria-label="Equipos de {{ \App\Support\Sgi\AssetDisplayName::label($element->name, true) }}">
                     @foreach($display['members'] as $member)
                         @php
                             $memberElement=$member['element']; $memberPlan=$member['plan'];
@@ -71,7 +79,7 @@ body.sgi .sgi-unit-row:first-child {border-top:0}
                             }
                         @endphp
                         <div class="sgi-unit-row">
-                            <div><span>{{ $memberElement->name }} {{ $loop->iteration }}</span>@if($memberElement->code)<span class="mini"> · {{ $memberElement->code }}</span>@else<span class="mini"> · Sin código físico</span>@endif</div>
+                            <div><span>{{ \App\Support\Sgi\AssetDisplayName::unit($memberElement->name, $loop->iteration) }}</span>@if($memberElement->code)<span class="mini"> · {{ $memberElement->code }}</span>@else<span class="mini"> · Sin código físico</span>@endif</div>
                             <div><span class="mini">Último mantenimiento / inspección</span><br>{{ $dates && $dates['last'] ? \Carbon\Carbon::parse($dates['last'])->format('d/m/Y') : 'Sin registrar' }}</div>
                             <div><span class="mini">Próxima intervención</span><br>
                                 @if(!$memberPlan) Sin plan
@@ -124,6 +132,7 @@ document.addEventListener('click', function (event) {
 });
 </script>
 @can('sgi.plan')
+@include('sgi.partials.bulk-plan-modal')
 @include('sgi.partials.schedule-create-modal')
 @include('sgi.partials.asset-modal')
 <section class="card" id="plans" @if(!request()->boolean("plans")) hidden @endif><h2>Planes de intervención</h2>

@@ -1,18 +1,18 @@
 /******/ (() => { // webpackBootstrap
 /******/ 	var __webpack_modules__ = ({
 
-/***/ "./resources/js/app.js"
+/***/ "./resources/js/app.js":
 /*!*****************************!*\
   !*** ./resources/js/app.js ***!
   \*****************************/
-(__unused_webpack_module, __unused_webpack_exports, __webpack_require__) {
+/***/ ((__unused_webpack_module, __unused_webpack_exports, __webpack_require__) => {
 
 function _regenerator() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */ var e, t, r = "function" == typeof Symbol ? Symbol : {}, n = r.iterator || "@@iterator", o = r.toStringTag || "@@toStringTag"; function i(r, n, o, i) { var c = n && n.prototype instanceof Generator ? n : Generator, u = Object.create(c.prototype); return _regeneratorDefine2(u, "_invoke", function (r, n, o) { var i, c, u, f = 0, p = o || [], y = !1, G = { p: 0, n: 0, v: e, a: d, f: d.bind(e, 4), d: function d(t, r) { return i = t, c = 0, u = e, G.n = r, a; } }; function d(r, n) { for (c = r, u = n, t = 0; !y && f && !o && t < p.length; t++) { var o, i = p[t], d = G.p, l = i[2]; r > 3 ? (o = l === n) && (u = i[(c = i[4]) ? 5 : (c = 3, 3)], i[4] = i[5] = e) : i[0] <= d && ((o = r < 2 && d < i[1]) ? (c = 0, G.v = n, G.n = i[1]) : d < l && (o = r < 3 || i[0] > n || n > l) && (i[4] = r, i[5] = n, G.n = l, c = 0)); } if (o || r > 1) return a; throw y = !0, n; } return function (o, p, l) { if (f > 1) throw TypeError("Generator is already running"); for (y && 1 === p && d(p, l), c = p, u = l; (t = c < 2 ? e : u) || !y;) { i || (c ? c < 3 ? (c > 1 && (G.n = -1), d(c, u)) : G.n = u : G.v = u); try { if (f = 2, i) { if (c || (o = "next"), t = i[o]) { if (!(t = t.call(i, u))) throw TypeError("iterator result is not an object"); if (!t.done) return t; u = t.value, c < 2 && (c = 0); } else 1 === c && (t = i["return"]) && t.call(i), c < 2 && (u = TypeError("The iterator does not provide a '" + o + "' method"), c = 1); i = e; } else if ((t = (y = G.n < 0) ? u : r.call(n, G)) !== a) break; } catch (t) { i = e, c = 1, u = t; } finally { f = 1; } } return { value: t, done: y }; }; }(r, o, i), !0), u; } var a = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} t = Object.getPrototypeOf; var c = [][n] ? t(t([][n]())) : (_regeneratorDefine2(t = {}, n, function () { return this; }), t), u = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(c); function f(e) { return Object.setPrototypeOf ? Object.setPrototypeOf(e, GeneratorFunctionPrototype) : (e.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine2(e, o, "GeneratorFunction")), e.prototype = Object.create(u), e; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine2(u, "constructor", GeneratorFunctionPrototype), _regeneratorDefine2(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine2(GeneratorFunctionPrototype, o, "GeneratorFunction"), _regeneratorDefine2(u), _regeneratorDefine2(u, o, "Generator"), _regeneratorDefine2(u, n, function () { return this; }), _regeneratorDefine2(u, "toString", function () { return "[object Generator]"; }), (_regenerator = function _regenerator() { return { w: i, m: f }; })(); }
 function _regeneratorDefine2(e, r, n, t) { var i = Object.defineProperty; try { i({}, "", {}); } catch (e) { i = 0; } _regeneratorDefine2 = function _regeneratorDefine(e, r, n, t) { function o(r, n) { _regeneratorDefine2(e, r, function (e) { return this._invoke(r, n, e); }); } r ? i ? i(e, r, { value: n, enumerable: !t, configurable: !t, writable: !t }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2)); }, _regeneratorDefine2(e, r, n, t); }
 function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
 function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
 document.addEventListener('DOMContentLoaded', function () {
-  (__webpack_require__(/*! ./panel-navigation */ "./resources/js/panel-navigation.js").installNavigation)(window, document);
+  __webpack_require__(/*! ./panel-navigation */ "./resources/js/panel-navigation.js").installNavigation(window, document);
   var appSidebar = document.querySelector('[data-app-sidebar]');
   var appSidebarBackdrop = document.querySelector('[data-app-sidebar-backdrop]');
   var appSidebarToggle = document.querySelector('[data-app-sidebar-toggle]');
@@ -528,7 +528,12 @@ document.addEventListener('DOMContentLoaded', function () {
         return url;
       };
       var syncUrl = function syncUrl(url) {
-        window.history.replaceState({}, '', "".concat(url.pathname).concat(url.search).concat(url.hash));
+        var _window$history$state;
+        if (document.body.classList.contains('sgi') && (_window$history$state = window.history.state) !== null && _window$history$state !== void 0 && _window$history$state.sgiEditModal) return;
+        if (document.body.classList.contains('sgi') && !url.hash && url.pathname === window.location.pathname) {
+          url.hash = window.location.hash;
+        }
+        window.history.replaceState(document.body.classList.contains('sgi') ? window.history.state : {}, '', "".concat(url.pathname).concat(url.search).concat(url.hash));
       };
       var replaceTarget = function replaceTarget(html) {
         target = targetSelector ? document.querySelector(targetSelector) : null;
@@ -574,48 +579,55 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
               case 2:
                 response = _context.v;
-                if (response.ok) {
+                if (!(document.body.classList.contains('sgi') && response.redirected && new URL(response.url).pathname === '/login')) {
                   _context.n = 3;
                   break;
                 }
-                throw new Error("HTTP ".concat(response.status));
+                window.location.assign(response.url);
+                return _context.a(2);
               case 3:
-                _context.n = 4;
-                return response.text();
+                if (response.ok) {
+                  _context.n = 4;
+                  break;
+                }
+                throw new Error("HTTP ".concat(response.status));
               case 4:
+                _context.n = 5;
+                return response.text();
+              case 5:
                 html = _context.v;
                 if (!(currentSequence !== sequence)) {
-                  _context.n = 5;
+                  _context.n = 6;
                   break;
                 }
                 return _context.a(2);
-              case 5:
+              case 6:
                 if (replaceTarget(html)) {
                   refreshInteractiveBindings();
                   syncUrl(requestUrl);
                 }
-                _context.n = 8;
+                _context.n = 9;
                 break;
-              case 6:
-                _context.p = 6;
+              case 7:
+                _context.p = 7;
                 _t = _context.v;
                 if (!(_t && _t.name === 'AbortError')) {
-                  _context.n = 7;
+                  _context.n = 8;
                   break;
                 }
                 return _context.a(2);
-              case 7:
-                console.error('No se pudo actualizar el filtro en vivo.', _t);
               case 8:
-                _context.p = 8;
+                console.error('No se pudo actualizar el filtro en vivo.', _t);
+              case 9:
+                _context.p = 9;
                 if (currentSequence === sequence) {
                   setLoading(false);
                 }
-                return _context.f(8);
-              case 9:
+                return _context.f(9);
+              case 10:
                 return _context.a(2);
             }
-          }, _callee, null, [[1, 6, 8, 9]]);
+          }, _callee, null, [[1, 7, 9, 10]]);
         }));
         return function runFetch() {
           return _ref.apply(this, arguments);
@@ -1132,7 +1144,8 @@ document.addEventListener('DOMContentLoaded', function () {
       fileDropzoneInitialized = true;
     };
     var closeModal = function closeModal() {
-      if (document.body.classList.contains('sgi')) {
+      var _window$history$state2;
+      if (document.body.classList.contains('sgi') && !((_window$history$state2 = window.history.state) !== null && _window$history$state2 !== void 0 && _window$history$state2.sgiEditModal)) {
         var url = new URL(window.location.href);
         url.searchParams["delete"]('element_edit');
         url.searchParams["delete"]('plan_edit');
@@ -1372,6 +1385,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     if (form && submitButton) {
       form.addEventListener('submit', function () {
+        if (form.matches('[data-sgi-form]')) return;
         submitButton.disabled = true;
         submitButton.textContent = 'Guardando...';
         closeDatePicker(false);
@@ -1391,7 +1405,11 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 0);
       });
     }
-    document.addEventListener('keydown', function (event) {
+    var _handleModalKeydown = function handleModalKeydown(event) {
+      if (!modal.isConnected) {
+        document.removeEventListener('keydown', _handleModalKeydown);
+        return;
+      }
       if (event.key !== 'Escape' || modal.hidden) {
         return;
       }
@@ -1404,7 +1422,8 @@ document.addEventListener('DOMContentLoaded', function () {
       if (!datePickerOpen) {
         closeModal();
       }
-    });
+    };
+    document.addEventListener('keydown', _handleModalKeydown);
     if (!modal.hidden) {
       modal.setAttribute('aria-hidden', 'false');
       document.body.classList.add('modal-open');
@@ -1448,15 +1467,16 @@ document.addEventListener('DOMContentLoaded', function () {
   };
   document.addEventListener('panel:users-updated', refreshInteractiveBindings);
   refreshInteractiveBindings();
+  if (document.body.classList.contains('sgi')) __webpack_require__(/*! ./sgi-navigation */ "./resources/js/sgi-navigation.js").installSgiNavigation(window, document);
 });
 
-/***/ },
+/***/ }),
 
-/***/ "./resources/js/panel-navigation.js"
+/***/ "./resources/js/panel-navigation.js":
 /*!******************************************!*\
   !*** ./resources/js/panel-navigation.js ***!
   \******************************************/
-(module) {
+/***/ ((module) => {
 
 var storageKey = 'panel-navigation-pending';
 function contextUrl(value, base) {
@@ -1525,33 +1545,239 @@ module.exports = {
   installNavigation: installNavigation
 };
 
-/***/ },
+/***/ }),
 
-/***/ "./resources/css/app.css"
+/***/ "./resources/js/sgi-navigation.js":
+/*!****************************************!*\
+  !*** ./resources/js/sgi-navigation.js ***!
+  \****************************************/
+/***/ ((module) => {
+
+function _regenerator() { /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */ var e, t, r = "function" == typeof Symbol ? Symbol : {}, n = r.iterator || "@@iterator", o = r.toStringTag || "@@toStringTag"; function i(r, n, o, i) { var c = n && n.prototype instanceof Generator ? n : Generator, u = Object.create(c.prototype); return _regeneratorDefine2(u, "_invoke", function (r, n, o) { var i, c, u, f = 0, p = o || [], y = !1, G = { p: 0, n: 0, v: e, a: d, f: d.bind(e, 4), d: function d(t, r) { return i = t, c = 0, u = e, G.n = r, a; } }; function d(r, n) { for (c = r, u = n, t = 0; !y && f && !o && t < p.length; t++) { var o, i = p[t], d = G.p, l = i[2]; r > 3 ? (o = l === n) && (u = i[(c = i[4]) ? 5 : (c = 3, 3)], i[4] = i[5] = e) : i[0] <= d && ((o = r < 2 && d < i[1]) ? (c = 0, G.v = n, G.n = i[1]) : d < l && (o = r < 3 || i[0] > n || n > l) && (i[4] = r, i[5] = n, G.n = l, c = 0)); } if (o || r > 1) return a; throw y = !0, n; } return function (o, p, l) { if (f > 1) throw TypeError("Generator is already running"); for (y && 1 === p && d(p, l), c = p, u = l; (t = c < 2 ? e : u) || !y;) { i || (c ? c < 3 ? (c > 1 && (G.n = -1), d(c, u)) : G.n = u : G.v = u); try { if (f = 2, i) { if (c || (o = "next"), t = i[o]) { if (!(t = t.call(i, u))) throw TypeError("iterator result is not an object"); if (!t.done) return t; u = t.value, c < 2 && (c = 0); } else 1 === c && (t = i["return"]) && t.call(i), c < 2 && (u = TypeError("The iterator does not provide a '" + o + "' method"), c = 1); i = e; } else if ((t = (y = G.n < 0) ? u : r.call(n, G)) !== a) break; } catch (t) { i = e, c = 1, u = t; } finally { f = 1; } } return { value: t, done: y }; }; }(r, o, i), !0), u; } var a = {}; function Generator() {} function GeneratorFunction() {} function GeneratorFunctionPrototype() {} t = Object.getPrototypeOf; var c = [][n] ? t(t([][n]())) : (_regeneratorDefine2(t = {}, n, function () { return this; }), t), u = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(c); function f(e) { return Object.setPrototypeOf ? Object.setPrototypeOf(e, GeneratorFunctionPrototype) : (e.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine2(e, o, "GeneratorFunction")), e.prototype = Object.create(u), e; } return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine2(u, "constructor", GeneratorFunctionPrototype), _regeneratorDefine2(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine2(GeneratorFunctionPrototype, o, "GeneratorFunction"), _regeneratorDefine2(u), _regeneratorDefine2(u, o, "Generator"), _regeneratorDefine2(u, n, function () { return this; }), _regeneratorDefine2(u, "toString", function () { return "[object Generator]"; }), (_regenerator = function _regenerator() { return { w: i, m: f }; })(); }
+function _regeneratorDefine2(e, r, n, t) { var i = Object.defineProperty; try { i({}, "", {}); } catch (e) { i = 0; } _regeneratorDefine2 = function _regeneratorDefine(e, r, n, t) { function o(r, n) { _regeneratorDefine2(e, r, function (e) { return this._invoke(r, n, e); }); } r ? i ? i(e, r, { value: n, enumerable: !t, configurable: !t, writable: !t }) : e[r] = n : (o("next", 0), o("throw", 1), o("return", 2)); }, _regeneratorDefine2(e, r, n, t); }
+function asyncGeneratorStep(n, t, e, r, o, a, c) { try { var i = n[a](c), u = i.value; } catch (n) { return void e(n); } i.done ? t(u) : Promise.resolve(u).then(r, o); }
+function _asyncToGenerator(n) { return function () { var t = this, e = arguments; return new Promise(function (r, o) { var a = n.apply(t, e); function _next(n) { asyncGeneratorStep(a, r, o, _next, _throw, "next", n); } function _throw(n) { asyncGeneratorStep(a, r, o, _next, _throw, "throw", n); } _next(void 0); }); }; }
+function editUrl(href, current) {
+  var url = new URL(href, current);
+  var here = new URL(current);
+  if (url.origin !== here.origin || url.pathname !== here.pathname || url.pathname.replace(/\/$/, '') !== '/sgi') return null;
+  if (!url.searchParams.has('element_edit') && !url.searchParams.has('plan_edit')) return null;
+  return url;
+}
+function installSgiNavigation(window, document) {
+  var requestNumber = 0;
+  var modal = function modal() {
+    return document.querySelector('[data-user-create-modal]');
+  };
+  var isPlainClick = function isPlainClick(event) {
+    return !event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  };
+  function openEdit(_x, _x2) {
+    return _openEdit.apply(this, arguments);
+  }
+  function _openEdit() {
+    _openEdit = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee2(url, push) {
+      var request, initialUrl, response, html, page, next, current, _t2;
+      return _regenerator().w(function (_context2) {
+        while (1) switch (_context2.p = _context2.n) {
+          case 0:
+            request = ++requestNumber;
+            initialUrl = window.location.href;
+            _context2.p = 1;
+            _context2.n = 2;
+            return window.fetch(url.href, {
+              credentials: 'same-origin',
+              headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+              }
+            });
+          case 2:
+            response = _context2.v;
+            if (!(response.redirected && new URL(response.url).pathname === '/login')) {
+              _context2.n = 3;
+              break;
+            }
+            window.location.assign(response.url);
+            return _context2.a(2);
+          case 3:
+            if (response.ok) {
+              _context2.n = 4;
+              break;
+            }
+            throw new Error('No se pudo abrir el formulario.');
+          case 4:
+            _context2.n = 5;
+            return response.text();
+          case 5:
+            html = _context2.v;
+            if (!(request !== requestNumber || window.location.href !== initialUrl)) {
+              _context2.n = 6;
+              break;
+            }
+            return _context2.a(2);
+          case 6:
+            page = new window.DOMParser().parseFromString(html, 'text/html');
+            next = page.querySelector('[data-user-create-modal]');
+            current = modal();
+            if (!(!next || !current || next.hidden)) {
+              _context2.n = 7;
+              break;
+            }
+            throw new Error('Formulario no disponible.');
+          case 7:
+            current.replaceWith(next);
+            if (push) window.history.pushState({
+              sgiEditModal: true
+            }, '', url.href);
+            document.dispatchEvent(new window.Event('panel:users-updated'));
+            _context2.n = 9;
+            break;
+          case 8:
+            _context2.p = 8;
+            _t2 = _context2.v;
+            if (request === requestNumber && window.location.href === initialUrl) window.location.assign(url.href);
+          case 9:
+            return _context2.a(2);
+        }
+      }, _callee2, null, [[1, 8]]);
+    }));
+    return _openEdit.apply(this, arguments);
+  }
+  document.addEventListener('click', function (event) {
+    var _window$history$state, _modal, _window$history$state2;
+    var close = event.target.closest('[data-user-create-close]');
+    if (close && (_window$history$state = window.history.state) !== null && _window$history$state !== void 0 && _window$history$state.sgiEditModal && (_modal = modal()) !== null && _modal !== void 0 && _modal.contains(close)) {
+      window.history.back();
+      return;
+    }
+    var cancel = event.target.closest('[data-user-create-modal] a[href$="#elements"]');
+    if (cancel && isPlainClick(event) && (_window$history$state2 = window.history.state) !== null && _window$history$state2 !== void 0 && _window$history$state2.sgiEditModal) {
+      event.preventDefault();
+      modal().querySelector('[data-user-create-close]').click();
+      return;
+    }
+    var link = event.target.closest('a[href]');
+    if (!link || !isPlainClick(event) || link.target || link.hasAttribute('download') || !modal()) return;
+    var url = editUrl(link.href, window.location.href);
+    if (!url) return;
+    event.preventDefault();
+    openEdit(url, true);
+  }, true);
+  document.addEventListener('keydown', function (event) {
+    var _window$history$state3, _modal2, _event$target$closest, _event$target;
+    if (event.key !== 'Escape' || !((_window$history$state3 = window.history.state) !== null && _window$history$state3 !== void 0 && _window$history$state3.sgiEditModal) || (_modal2 = modal()) !== null && _modal2 !== void 0 && _modal2.hidden) return;
+    var suggestions = (_event$target$closest = (_event$target = event.target).closest) === null || _event$target$closest === void 0 || (_event$target$closest = _event$target$closest.call(_event$target, '.sgi-name-field')) === null || _event$target$closest === void 0 ? void 0 : _event$target$closest.querySelector('[data-name-options]');
+    if (suggestions && !suggestions.hidden) return;
+    window.history.back();
+  }, true);
+  window.addEventListener('popstate', function () {
+    var _window$history$state4;
+    requestNumber++;
+    var url = editUrl(window.location.href, window.location.href);
+    if ((_window$history$state4 = window.history.state) !== null && _window$history$state4 !== void 0 && _window$history$state4.sgiEditModal && url) openEdit(url, false);else if (modal() && !modal().hidden) modal().querySelector('[data-user-create-close]').click();
+  });
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) return;
+    var restoredUrl = window.location.href;
+    var search = document.querySelector('[data-panel-live-search-input]');
+    var searchValue = search === null || search === void 0 ? void 0 : search.value;
+    window.fetch(restoredUrl, {
+      credentials: 'same-origin',
+      cache: 'no-store'
+    }).then(/*#__PURE__*/function () {
+      var _ref = _asyncToGenerator(/*#__PURE__*/_regenerator().m(function _callee(response) {
+        var form, selector, current, page, fresh, _t;
+        return _regenerator().w(function (_context) {
+          while (1) switch (_context.n) {
+            case 0:
+              if (!(window.location.href !== restoredUrl || (search === null || search === void 0 ? void 0 : search.value) !== searchValue)) {
+                _context.n = 1;
+                break;
+              }
+              return _context.a(2);
+            case 1:
+              if (!(response.redirected && new URL(response.url).pathname === '/login')) {
+                _context.n = 2;
+                break;
+              }
+              window.location.assign(response.url);
+              _context.n = 6;
+              break;
+            case 2:
+              if (!(response.ok && (!modal() || modal().hidden))) {
+                _context.n = 6;
+                break;
+              }
+              form = document.querySelector('[data-panel-live-search="true"]');
+              selector = form === null || form === void 0 ? void 0 : form.dataset.panelLiveSearchTarget;
+              current = selector && document.querySelector(selector);
+              if (current) {
+                _context.n = 3;
+                break;
+              }
+              return _context.a(2);
+            case 3:
+              _t = new window.DOMParser();
+              _context.n = 4;
+              return response.text();
+            case 4:
+              page = _t.parseFromString.call(_t, _context.v, 'text/html');
+              if (!(window.location.href !== restoredUrl || (search === null || search === void 0 ? void 0 : search.value) !== searchValue || modal() && !modal().hidden)) {
+                _context.n = 5;
+                break;
+              }
+              return _context.a(2);
+            case 5:
+              fresh = page.querySelector(selector);
+              if (fresh) {
+                current.replaceWith(fresh);
+                document.dispatchEvent(new window.Event('panel:users-updated'));
+              }
+            case 6:
+              return _context.a(2);
+          }
+        }, _callee);
+      }));
+      return function (_x3) {
+        return _ref.apply(this, arguments);
+      };
+    }())["catch"](function (error) {
+      return window.console.warn('No se pudo verificar la sesión al volver a SGI.', error);
+    });
+  });
+}
+module.exports = {
+  editUrl: editUrl,
+  installSgiNavigation: installSgiNavigation
+};
+
+/***/ }),
+
+/***/ "./resources/css/app.css":
 /*!*******************************!*\
   !*** ./resources/css/app.css ***!
   \*******************************/
-(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 "use strict";
 __webpack_require__.r(__webpack_exports__);
 // extracted by mini-css-extract-plugin
 
 
-/***/ },
+/***/ }),
 
-/***/ "./resources/css/typography.css"
+/***/ "./resources/css/typography.css":
 /*!**************************************!*\
   !*** ./resources/css/typography.css ***!
   \**************************************/
-(__unused_webpack_module, __webpack_exports__, __webpack_require__) {
+/***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 "use strict";
 __webpack_require__.r(__webpack_exports__);
 // extracted by mini-css-extract-plugin
 
 
-/***/ }
+/***/ })
 
 /******/ 	});
 /************************************************************************/
@@ -1573,12 +1799,6 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 		};
 /******/ 	
 /******/ 		// Execute the module function
-/******/ 		if (!(moduleId in __webpack_modules__)) {
-/******/ 			delete __webpack_module_cache__[moduleId];
-/******/ 			var e = new Error("Cannot find module '" + moduleId + "'");
-/******/ 			e.code = 'MODULE_NOT_FOUND';
-/******/ 			throw e;
-/******/ 		}
 /******/ 		__webpack_modules__[moduleId](module, module.exports, __webpack_require__);
 /******/ 	
 /******/ 		// Return the exports of the module
@@ -1645,9 +1865,9 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 		// undefined = chunk not loaded, null = chunk preloaded/prefetched
 /******/ 		// [resolve, reject, Promise] = chunk loading, 0 = chunk loaded
 /******/ 		var installedChunks = {
-/******/ 			"/public/js/app": 0,
-/******/ 			"public/css/typography": 0,
-/******/ 			"public/css/app": 0
+/******/ 			"/js/app": 0,
+/******/ 			"css/typography": 0,
+/******/ 			"css/app": 0
 /******/ 		};
 /******/ 		
 /******/ 		// no chunk on demand loading
@@ -1682,7 +1902,7 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 				if(__webpack_require__.o(installedChunks, chunkId) && installedChunks[chunkId]) {
 /******/ 					installedChunks[chunkId][0]();
 /******/ 				}
-/******/ 				installedChunks[chunkId] = 0;
+/******/ 				installedChunks[chunkIds[i]] = 0;
 /******/ 			}
 /******/ 			return __webpack_require__.O(result);
 /******/ 		}
@@ -1697,9 +1917,9 @@ __webpack_require__.r(__webpack_exports__);
 /******/ 	// startup
 /******/ 	// Load entry module and return exports
 /******/ 	// This entry module depends on other loaded chunks and execution need to be delayed
-/******/ 	__webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/js/app.js")))
-/******/ 	__webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/css/app.css")))
-/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["public/css/typography","public/css/app"], () => (__webpack_require__("./resources/css/typography.css")))
+/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/js/app.js")))
+/******/ 	__webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/app.css")))
+/******/ 	var __webpack_exports__ = __webpack_require__.O(undefined, ["css/typography","css/app"], () => (__webpack_require__("./resources/css/typography.css")))
 /******/ 	__webpack_exports__ = __webpack_require__.O(__webpack_exports__);
 /******/ 	
 /******/ })()

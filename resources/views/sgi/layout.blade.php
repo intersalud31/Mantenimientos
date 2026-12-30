@@ -72,9 +72,6 @@
     @yield('content')
 </main>
 <script>
-window.addEventListener('pageshow', event => {
-    if(event.persisted) window.location.reload();
-});
 document.addEventListener('click', event => {
     const trigger=event.target.closest('[data-space-kind]');
     if (!trigger) return;
@@ -173,8 +170,8 @@ document.addEventListener('submit', async function (event) {
         const page = new DOMParser().parseFromString(text, 'text/html');
         const main = page.querySelector('#sgi-content');
         if (!main) throw new Error('response');
-        if (!response.ok) {
-            const errors=main.querySelector('[role="alert"]');
+        const errors=main.querySelector('[role="alert"]');
+        if (!response.ok || errors) {
             form.querySelector('[data-sgi-errors]')?.remove();
             if (!errors) throw new Error('response');
             errors.dataset.sgiErrors='1'; form.prepend(errors); return;
@@ -201,13 +198,14 @@ document.addEventListener('submit', async function (event) {
         } else if (form.closest('[data-user-create-modal]')) {
             const url=new URL(window.location.href);
             url.searchParams.delete('element_edit'); url.searchParams.delete('plan_edit');
+            if (url.hash==='#element-form') url.hash='';
             const refreshed=await fetch(url,{credentials:'same-origin'});
             if (!refreshed.ok) throw new Error('response');
             const updated=new DOMParser().parseFromString(await refreshed.text(),'text/html');
             document.querySelector('#elements').replaceWith(updated.querySelector('#elements'));
             const modal=form.closest('[data-user-create-modal]');
             modal.querySelector('[data-user-create-close]').click();
-            history.replaceState(null,'',url);
+            if (!history.state?.sgiEditModal) history.replaceState(null,'',url);
         } else {
             document.querySelector('#sgi-content').replaceWith(main);
             history.replaceState(null, '', response.url);

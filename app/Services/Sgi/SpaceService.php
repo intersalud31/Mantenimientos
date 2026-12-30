@@ -7,6 +7,7 @@ use DomainException;
 use Illuminate\Contracts\Auth\Guard;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 final class SpaceService
 {
@@ -115,6 +116,53 @@ final class SpaceService
         });
     }
 
+    /** Assign one independently persisted plan to each selected, unplanned unit. */
+    public function assignPlans(Guard $guard, array $input): array
+    {
+        $v=Validator::make($input,[
+            'request_id'=>['required','uuid'],
+            'element_ids'=>['required','array','min:1','max:100'],
+            'element_ids.*'=>['required','integer','min:1','distinct'],
+            'versions'=>['required','array'], 'versions.*'=>['required','integer','min:1'],
+            'date_mode'=>['required','in:common,individual'],
+            'anchor'=>['nullable','date_format:Y-m-d'],
+            'unit_dates'=>['nullable','array'], 'unit_dates.*'=>['nullable','date_format:Y-m-d'],
+            'initial_reference_type'=>['required','in:purchase,maintenance'],
+            'intervention'=>['required',Rule::in(['Inspección','M Preventivo'])],
+            'frequency'=>['required',Rule::in(['weekly','monthly','bimonthly','quarterly','semiannual','annual','twice_monthly'])],
+            'responsible_process'=>['nullable','string','max:160'], 'provider_personnel'=>['nullable','string','max:200'],
+        ])->validate();
+        if ($v['date_mode']==='common' && empty($v['anchor'])) throw new DomainException('Indica la fecha de referencia común.');
+        return $this->mutate($guard,'plans.bulk_created',$v,function ($actor) use ($guard,$v) {
+            $ids=array_map('intval',$v['element_ids']); sort($ids);
+            $elements=$this->db->table('sgi_elements')->whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get();
+            if ($elements->count()!==count($ids)) throw new DomainException('Uno de los equipos ya no está disponible.');
+            $first=$elements->first(); $result=[];
+            foreach ($elements as $element) {
+                $version=$v['versions'][$element->id] ?? null;
+                if ($version===null || (int)$version!==(int)$element->version || !$element->active || $element->mode!=='individual' || (int)$element->quantity!==1) {
+                    throw new DomainException('Uno de los equipos cambió. Actualiza la página y vuelve a seleccionar.');
+                }
+                foreach (['name','space_id','area_process','location'] as $field) {
+                    if ($element->$field!==$first->$field) throw new DomainException('Selecciona equipos de la misma fila agrupada.');
+                }
+                if ($this->db->table('sgi_plans')->where('element_id',$element->id)->where('active',1)->exists()) {
+                    throw new DomainException('Uno de los equipos ya tiene un plan activo. Actualiza la página.');
+                }
+                $date=$v['date_mode']==='common' ? $v['anchor'] : ($v['unit_dates'][$element->id] ?? null);
+                if (!$date) throw new DomainException('Indica la fecha de referencia de cada equipo seleccionado.');
+                $result[]=$this->planning->savePlan($guard,[
+                    'version'=>0,'element_id'=>(int)$element->id,'intervention'=>$v['intervention'],
+                    'quantity'=>1,'active'=>1,'anchor'=>$date,'initial_reference_type'=>$v['initial_reference_type'],
+                    'rule'=>PlanningOptions::PRESETS[$v['frequency']], 'document_policy'=>'optional',
+                    'responsible_process'=>$v['responsible_process'] ?? null,'provider_personnel'=>$v['provider_personnel'] ?? null,
+                    'reason'=>'Asignación múltiple de planes individuales',
+                ], allowFutureReference: true);
+            }
+            return $result;
+        });
+    }
+
     public function move(Guard $guard, int $elementId, array $input): int
     {
         $v=Validator::make($input,['request_id'=>['required','uuid'],'version'=>['required','integer','min:1'],
@@ -164,7 +212,8 @@ final class SpaceService
         return $this->access->authorized($guard,'sgi.read',function () use ($guard,$id) {
             $data=$this->planning->catalog($guard);$element=$data['elements']->firstWhere('id',$id);abort_unless($element,404);
             $schedules=$this->db->table('sgi_schedules as s')->where('s.snapshot->element->id',$id)
-                ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('sgi_executions as x')->whereColumn('x.schedule_id','s.id'))->orderBy('scheduled_on')->get();
+                ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('sgi_executions as x')->whereColumn('x.schedule_id','s.id')->whereNull('x.reversed_at'))
+                ->whereNotExists(fn($q)=>$q->selectRaw('1')->from('sgi_planning_audit as ca')->where('ca.action','schedule.cancelled')->whereRaw('ca.subject = CAST(s.id AS CHAR)'))->orderBy('scheduled_on')->get();
             $contexts=$this->db->table('sgi_activity_context as c')->join('sgi_activities as a','a.id','=','c.activity_id')
                 ->where('c.snapshot->element->id',$id)->select('c.*','a.original_quantity')->get();
             $events=$this->db->table('sgi_quantity_events')->whereIn('activity_id',$contexts->pluck('activity_id'))->orderBy('sequence')->get()->groupBy('activity_id');
@@ -180,7 +229,18 @@ final class SpaceService
             $movements=$this->db->table('sgi_space_movements as m')->leftJoin('sgi_spaces as f','f.id','=','m.from_space_id')
                 ->leftJoin('sgi_spaces as t','t.id','=','m.to_space_id')->leftJoin('usuarios_sistema as u', $this->db->raw("CONCAT('usuario_sistema:',u.id)"),'=','m.actor_reference')->where('m.element_id',$id)
                 ->select('m.*','f.name as from_name','t.name as to_name','u.nombre as actor_name')->orderByDesc('m.id')->get();
-            return $data+compact('element','schedules','pending','movements');
+            $retirements=$this->db->table('sgi_planning_audit as a')
+                ->join('sgi_plans as p',$this->db->raw('CAST(p.id AS CHAR)'),'=','a.subject')
+                ->leftJoin('usuarios_sistema as u',$this->db->raw("CONCAT('usuario_sistema:',u.id)"),'=','a.actor_reference')
+                ->where('a.action','plan.retired')->where('p.element_id',$id)
+                ->select('a.*','p.intervention','u.nombre as actor_name')->orderByDesc('a.id')->get();
+            $planCancellations=$this->db->table('sgi_planning_audit as a')
+                ->join('sgi_schedules as s',$this->db->raw('CAST(s.id AS CHAR)'),'=','a.subject')
+                ->join('sgi_plans as p','p.id','=','s.plan_id')
+                ->leftJoin('usuarios_sistema as u',$this->db->raw("CONCAT('usuario_sistema:',u.id)"),'=','a.actor_reference')
+                ->where('a.action','schedule.cancelled')->where('p.element_id',$id)
+                ->select('a.*','s.plan_id','s.scheduled_on','u.nombre as actor_name')->orderBy('s.scheduled_on')->get()->groupBy('plan_id');
+            return $data+compact('element','schedules','pending','movements','retirements','planCancellations');
         });
     }
 

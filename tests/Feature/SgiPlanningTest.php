@@ -39,6 +39,75 @@ final class SgiPlanningTest extends TestCase
 
     private function spaces(): \App\Services\Sgi\SpaceService { return app(\App\Services\Sgi\SpaceService::class); }
 
+    public function test_bulk_plan_assignment_preserves_individual_dates_and_is_idempotent(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala asignación múltiple');
+        $ids=$this->spaces()->addUnits(Auth::guard(),$this->spaceInput($space));
+        $input=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'element_ids'=>[$ids[0],$ids[1]],
+            'versions'=>[$ids[0]=>1,$ids[1]=>1],'date_mode'=>'individual',
+            'unit_dates'=>[$ids[0]=>'2026-10-10',$ids[1]=>'2026-11-12'],
+            'initial_reference_type'=>'purchase','intervention'=>'Inspección','frequency'=>'monthly',
+            'responsible_process'=>'Mantenimiento','provider_personnel'=>'Personal de prueba'];
+        $this->get(route('sgi.index'))->assertOk()->assertSee('Asignar plan')->assertSee('data-bulk-modal',false);
+        $this->post(route('sgi.plans.assign'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $plans=DB::table('sgi_plans')->orderBy('element_id')->get();
+        self::assertCount(2,$plans);
+        self::assertSame('2026-10-10',$plans[0]->anchor);
+        self::assertSame('2026-11-12',$plans[1]->anchor);
+        self::assertSame([$ids[0],$ids[1]],$plans->pluck('element_id')->map(fn($id)=>(int)$id)->all());
+        self::assertSame([1,1],$plans->pluck('quantity')->map(fn($n)=>(int)$n)->all());
+        self::assertSame(2,DB::table('sgi_planning_audit')->where('action','plan.saved')->count());
+        $this->post(route('sgi.plans.assign'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        self::assertSame(2,DB::table('sgi_plans')->count());
+        $input['frequency']='annual';
+        $this->post(route('sgi.plans.assign'),$input)->assertSessionHasErrors();
+        self::assertSame(2,DB::table('sgi_plans')->count());
+        $this->actingAs(User::findOrFail(2));
+        $this->post(route('sgi.plans.assign'),$input)->assertForbidden();
+    }
+
+    public function test_bulk_plan_assignment_rolls_back_on_existing_plan_and_invalid_data(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala de validación');
+        $ids=$this->spaces()->addUnits(Auth::guard(),$this->spaceInput($space));
+        $this->service()->savePlan(Auth::guard(),array_replace($this->plan($ids[1]),['quantity'=>1]));
+        $input=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'element_ids'=>[$ids[0],$ids[1]],
+            'versions'=>[$ids[0]=>1,$ids[1]=>1],'date_mode'=>'common','anchor'=>'2026-10-10',
+            'initial_reference_type'=>'maintenance','intervention'=>'Inspección','frequency'=>'monthly'];
+        $this->post(route('sgi.plans.assign'),$input)->assertSessionHasErrors();
+        self::assertSame(1,DB::table('sgi_plans')->count());
+        self::assertSame(0,DB::table('sgi_space_operations')->where('request_id',$input['request_id'])->count());
+        $input['element_ids']=[$ids[0],$ids[2]];
+        $input['versions']=[$ids[0]=>1,$ids[2]=>999];
+        $this->post(route('sgi.plans.assign'),$input)->assertSessionHasErrors();
+        $input['versions'][$ids[2]]=1;
+        $input['anchor']='2027-02-30';
+        $this->post(route('sgi.plans.assign'),$input)->assertSessionHasErrors();
+        self::assertSame(1,DB::table('sgi_plans')->count());
+    }
+
+    public function test_bulk_plan_accepts_future_common_and_individual_reference_dates(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $space=$this->newSpace('Sala fechas futuras');
+        $ids=$this->spaces()->addUnits(Auth::guard(),$this->spaceInput($space));
+        $input=['request_id'=>(string)\Illuminate\Support\Str::uuid(),'element_ids'=>[$ids[0],$ids[1]],
+            'versions'=>[$ids[0]=>1,$ids[1]=>1],'date_mode'=>'common','anchor'=>'2027-01-01',
+            'initial_reference_type'=>'maintenance','intervention'=>'Inspección','frequency'=>'monthly'];
+        $this->post(route('sgi.plans.assign'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $input['request_id']=(string)\Illuminate\Support\Str::uuid();
+        $input['element_ids']=[$ids[2]]; $input['versions']=[$ids[2]=>1]; $input['date_mode']='individual'; $input['initial_reference_type']='purchase';
+        unset($input['anchor']); $input['unit_dates']=[$ids[2]=>'2027-02-01'];
+        $this->post(route('sgi.plans.assign'),$input)->assertRedirect()->assertSessionHasNoErrors();
+        $plans=DB::table('sgi_plans')->orderBy('element_id')->get();
+        self::assertSame(['2027-01-01','2027-01-01','2027-02-01'],$plans->pluck('anchor')->all());
+        $dates=$this->service()->scheduleUnitDates(Auth::guard(),$plans->keyBy('id')->all());
+        self::assertSame(['2027-02-01','2027-02-01','2027-03-01'],array_column($dates,'next'));
+        self::assertSame([null,null,null],array_column($dates,'last'));
+    }
+
     public function test_sgi_notifications_include_location_activities_and_deduplicate_scheduled_today(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
@@ -422,6 +491,18 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(1,DB::table('sgi_plans')->count());
     }
 
+    public function test_schedule_displays_plural_groups_and_singular_units_without_changing_assets(): void
+    {
+        $space=$this->newSpace('Sala nombres');
+        foreach ([['Sillas','Sillas','Silla 1'],['Aire acondicionado','Aires acondicionados','Aire acondicionado 1'],['UPS','UPS','Unidad 1 · UPS']] as [$name,$group,$unit]) {
+            $ids=$this->spaces()->addUnits(Auth::guard(),array_replace($this->spaceInput($space),['unit_count'=>2,'name'=>$name]));
+            $response=$this->get(route('sgi.index',['q'=>$name]))->assertOk();
+            $response->assertSee($group)->assertSee($unit);
+            self::assertSame([$name,$name],DB::table('sgi_elements')->whereIn('id',$ids)->orderBy('id')->pluck('name')->all());
+            foreach ($ids as $id) $response->assertSee(e(route('sgi.spaces.element',[$id,'q'=>$name,'from'=>'cronograma'])),false);
+        }
+    }
+
     public function test_schedule_groups_matching_assets_with_individual_actions_and_search(): void
     {
         $space=$this->newSpace('Sala de prueba');
@@ -586,6 +667,25 @@ final class SgiPlanningTest extends TestCase
         self::assertSame(0,DB::table('sgi_plans')->count());
         self::assertSame(0,DB::table('sgi_activities')->count());
         $this->get(route('sgi.spaces.show',$space))->assertOk()->assertSee('Aire acondicionado');
+    }
+
+    public function test_cronograma_shows_no_plan_when_only_inactive_plans_exist_and_allows_a_new_one(): void
+    {
+        $element=$this->service()->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Equipo sin plan vigente','mode'=>'individual','quantity'=>1]));
+        $old=$this->service()->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'active'=>0]));
+        $this->get(route('sgi.index',['q'=>'Equipo sin plan vigente']))->assertOk()
+            ->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && $rows[0]['row']['plan']===null && $rows[0]['row']['frequency']==='Sin plan')
+            ->assertDontSee('Plan inactivo');
+        $response=$this->get(route('sgi.index',['element_edit'=>$element]))->assertOk();
+        $dom=new \DOMDocument(); @$dom->loadHTML($response->getContent()); $xpath=new \DOMXPath($dom);
+        self::assertSame('',$xpath->query('//div[@data-user-create-modal]//input[@name="plan_id"]')->item(0)?->getAttribute('value'));
+        $this->post(route('sgi.schedule.save'),['scope'=>'row','id'=>$element,'version'=>1,'name'=>'Equipo sin plan vigente',
+            'active'=>1,'plan_version'=>0,'plan_active'=>1,'intervention'=>'Inspección','frequency'=>'monthly',
+            'anchor'=>'2026-01-01','document_policy'=>'optional'])->assertSessionHasNoErrors();
+        self::assertSame(2,DB::table('sgi_plans')->where('element_id',$element)->count());
+        self::assertSame(0,(int)DB::table('sgi_plans')->where('id',$old)->value('active'));
+        $this->get(route('sgi.index',['q'=>'Equipo sin plan vigente']))->assertOk()
+            ->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && $rows[0]['row']['plan']!==null && (int)$rows[0]['row']['plan']->id!==$old);
     }
 
     public function test_unplanned_equipment_can_be_edited_without_a_plan_then_planned_separately(): void
@@ -1452,6 +1552,104 @@ final class SgiPlanningTest extends TestCase
         self::assertSame('2027-01-14',$cycle['proposed'][0]['start']);
         self::assertCount(2,$service->executed(Auth::guard(),''));
         $this->get(route('sgi.executed'))->assertOk()->assertSee('Revertida el')->assertSee('Corrección');
+        $this->travelBack();
+    }
+
+    public function test_retiring_plan_rolls_back_if_audit_fails(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $plan=$service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'dates','dates'=>['2026-12-14']]]));
+        $schedule=$service->program(Auth::guard(),$service->upcoming(Auth::guard(),'2026-12-14')[0]->occurrence_key,1,'2026-12-14');
+        $enabled=true;
+        DB::listen(function ($query) use (&$enabled) {
+            if ($enabled && str_contains($query->sql,'insert into `sgi_planning_audit`')) throw new \RuntimeException('Audit failure');
+        });
+        try {
+            $service->retirePlan(Auth::guard(),$element,$plan,['version'=>1,'reason'=>'Prueba','confirm'=>1]);
+            self::fail('Audit failure was ignored');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Audit failure',$exception->getMessage());
+        } finally {
+            $enabled=false;
+        }
+        self::assertSame(1,(int)DB::table('sgi_plans')->where('id',$plan)->value('active'));
+        self::assertSame(0,DB::table('sgi_planning_audit')->where('action','schedule.cancelled')->count());
+        self::assertSame(0,DB::table('sgi_activities')->count());
+        self::assertSame($schedule,$service->programmed(Auth::guard(),'')[0]->id);
+        $this->travelBack();
+    }
+
+    public function test_retiring_location_plan_cancels_all_its_schedules_without_affecting_another_plan(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'space','quantity'=>1]));
+        $plan=$service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'intervention'=>'Mantenimiento de la ubicación','anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'dates','dates'=>['2026-12-14','2026-12-21']]]));
+        $other=$service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'intervention'=>'Inspección','anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'dates','dates'=>['2026-12-22']]]));
+        $rows=collect($service->upcoming(Auth::guard(),'2026-12-14'))->filter(fn($row)=>(int)$row->snapshot['plan']['id']===$plan)->values();
+        self::assertCount(2,$rows);
+        foreach ($rows as $row) $service->program(Auth::guard(),$row->occurrence_key,1,$row->scheduled_start);
+        $this->get(route('sgi.spaces.element',$element))->assertOk()->assertSee('Retirar plan');
+        $this->post(route('sgi.plans.retire',['id'=>$element,'plan'=>$plan]),['version'=>1,'reason'=>'Actividad finalizada','confirm'=>1])->assertRedirect();
+        self::assertSame(2,DB::table('sgi_planning_audit')->where('action','schedule.cancelled')->count());
+        self::assertSame(1,(int)DB::table('sgi_plans')->where('id',$other)->value('active'));
+        self::assertSame(0,count($service->programmed(Auth::guard(),'')));
+        self::assertSame(1,count($service->upcoming(Auth::guard(),'2026-12-14')));
+        $this->get(route('sgi.spaces.element',$element))->assertOk()->assertSee('Programaciones canceladas (2)')->assertSee('Actividad finalizada');
+        $this->travelBack();
+    }
+
+    public function test_retiring_a_plan_cancels_pending_schedules_and_preserves_executions_and_evidence(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-14 10:00:00','America/Bogota'));
+        $disk=\Illuminate\Support\Facades\Storage::fake('local');
+        $service=$this->service();
+        $element=$service->saveElement(Auth::guard(),array_replace($this->element(),['mode'=>'individual','quantity'=>1]));
+        $plan=$service->savePlan(Auth::guard(),array_replace($this->plan($element),['quantity'=>1,'anchor'=>'2026-12-01',
+            'rule'=>['mode'=>'interval','unit'=>'months','every'=>1,'start_is_first'=>true]]));
+        $firstSchedule=$service->program(Auth::guard(),$service->upcoming(Auth::guard(),'2026-12-14')[0]->occurrence_key,1,'2026-12-14');
+        $execution=$service->executeSchedule(Auth::guard(),['schedule_id'=>$firstSchedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona'],
+            \Illuminate\Http\UploadedFile::fake()->createWithContent('test.pdf',"%PDF-1.4\nfixture"));
+        $path=DB::table('sgi_executions')->where('id',$execution)->value('evidence_path');
+        $nextSchedule=$service->program(Auth::guard(),$service->upcoming(Auth::guard(),'2026-12-14')[0]->occurrence_key,1,'2027-01-14');
+        $url=route('sgi.plans.retire',['id'=>$element,'plan'=>$plan]);
+        $input=['version'=>1,'reason'=>'Cambio de procedimiento','confirm'=>1];
+        $other=$service->saveElement(Auth::guard(),array_replace($this->element(),['name'=>'Otro','mode'=>'individual','quantity'=>1]));
+        $this->post(route('sgi.plans.retire',['id'=>$other,'plan'=>$plan]),$input)->assertNotFound();
+        $this->post($url,array_replace($input,['version'=>99]))->assertSessionHasErrors();
+        $this->post($url,array_replace($input,['reason'=>'   ']))->assertSessionHasErrors();
+        self::assertSame(0,DB::table('sgi_planning_audit')->where('action','schedule.cancelled')->count());
+        $role=DB::table('sgi_user_roles')->where('user_id',1)->value('role_id');
+        DB::table('sgi_role_permissions')->where('role_id',$role)->where('permission','sgi.cancel')->delete();
+        $this->post($url,$input)->assertForbidden();
+        DB::table('sgi_role_permissions')->insert(['role_id'=>$role,'permission'=>'sgi.cancel']);
+        $this->actingAs(User::findOrFail(2))->post($url,$input)->assertForbidden();
+        $this->actingAs(User::findOrFail(1))->post($url,$input)->assertRedirect();
+        self::assertSame(0,(int)DB::table('sgi_plans')->where('id',$plan)->value('active'));
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$plan)->count());
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','schedule.cancelled')->where('subject',(string)$nextSchedule)->count());
+        self::assertSame([], $service->programmed(Auth::guard(),''));
+        $disk->assertExists($path);
+        $this->get(route('sgi.evidence',$execution))->assertOk();
+        $this->get(route('sgi.spaces.element',$element))->assertOk()->assertSee('Plan retirado')->assertSee('Cambio de procedimiento')->assertSee('Programaciones canceladas');
+        $this->get(route('sgi.index',['q'=>'Botiquines de prueba']))->assertOk()
+            ->assertViewHas('displayRows',fn($rows)=>count($rows)===1 && $rows[0]['row']['plan']===null && $rows[0]['row']['frequency']==='Sin plan');
+        $dashboard=$this->semesterDashboard(2027,0);
+        self::assertSame(1,$dashboard['totals']['cancelled']);
+        self::assertSame(0,$dashboard['totals']['programmed']);
+        try { $service->executeSchedule(Auth::guard(),['schedule_id'=>$nextSchedule,'fecha_ejecucion'=>'2026-12-14','performed_by'=>'Persona']); self::fail('Cancelled schedule accepted'); }
+        catch (\DomainException $e) { self::assertStringContainsString('cancelada',$e->getMessage()); }
+        $this->post($url,$input)->assertSessionHasErrors();
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$plan)->count());
+        $service->reverseExecution(Auth::guard(),$execution,'Corrección posterior');
+        self::assertSame([], $service->programmed(Auth::guard(),''));
+        $disk->assertExists($path);
+        self::assertSame(1,DB::table('sgi_planning_audit')->where('action','schedule.cancelled')->where('subject',(string)$firstSchedule)->count());
         $this->travelBack();
     }
 

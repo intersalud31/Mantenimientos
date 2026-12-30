@@ -86,6 +86,12 @@ se reconocen las procedencias históricas `purchase` y `last_maintenance` de
 `rule.reference_kind`; `first_due` conserva su comportamiento anterior. Esta
 lectura no modifica registros ni crea ejecuciones.
 
+En la asignación múltiple de planes a equipos existentes, el responsable permite
+fechas de referencia futuras, comunes o individuales. Se usan como anclaje para
+calcular el ciclo y no se presentan como una compra o ejecución ya ocurrida
+mientras sean posteriores a la fecha consultada. Esta excepción no cambia la
+validación de fecha de las demás altas ni crea ejecuciones históricas.
+
 Si una instalación anterior aún no dispone de la columna
 `initial_reference_type`, el alta conserva temporalmente la procedencia en
 `rule.reference_kind` (`purchase` o `last_maintenance`). Cuando la columna

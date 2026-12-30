@@ -37,7 +37,7 @@ final class PlanningService
             ];
             $data['scheduleRows']=[];
             foreach ($data['elements'] as $element) {
-                $plans=$data['plans']->where('element_id',$element->id);
+                $plans=$data['plans']->where('element_id',$element->id)->where('active',1);
                 foreach ($plans->isEmpty() ? [null] : $plans as $plan) {
                     $data['scheduleRows'][]=['element'=>$element,'plan'=>$plan,
                         'frequency'=>$plan ? PlanningOptions::label(json_decode($plan->rule,true,512,JSON_THROW_ON_ERROR)) : 'Sin plan'];
@@ -137,7 +137,7 @@ final class PlanningService
             if ((!empty($v['plan_id']) && !$old) || ($old && (int)$old->element_id!==(int)($input['id'] ?? 0))) {
                 throw new DomainException('El plan no pertenece al activo seleccionado.');
             }
-            if (!$old && !empty($input['id']) && $this->db->table('sgi_plans')->where('element_id',$input['id'])->exists()) {
+            if (!$old && !empty($input['id']) && $this->db->table('sgi_plans')->where('element_id',$input['id'])->where('active',1)->exists()) {
                 throw new DomainException('Seleccione Editar fila para actualizar un plan existente.');
             }
             $plan=array_merge($input,['id'=>$v['plan_id'] ?? null,'version'=>$v['plan_version'],
@@ -157,7 +157,7 @@ final class PlanningService
         });
     }
 
-    public function savePlan(Guard $guard, array $input): int
+    public function savePlan(Guard $guard, array $input, bool $allowFutureReference = false): int
     {
         if (empty($input['reason'])) $input['reason']=empty($input['id']) ? 'Creación de plan' : 'Edición de plan';
         $v = Validator::make($input, [
@@ -179,9 +179,12 @@ final class PlanningService
         // Exercise all calendar months to reject overlapping/clamped periods before saving.
         (new ActivityGenerator())->generate('validation', $v['anchor'], $v['anchor'],
             ActivityGenerator::date($v['anchor'])->modify('+1 year')->format('Y-m-d'), $rule);
-        return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule) {
+        return $this->access->authorized($guard, 'sgi.plan', function ($actor) use ($v, $rule, $allowFutureReference) {
             $hasReferenceColumn=$this->db->getSchemaBuilder()->hasColumn('sgi_plans','initial_reference_type');
             $old = empty($v['id']) ? null : $this->db->table('sgi_plans')->where('id',$v['id'])->first();
+            if ($old && $this->db->table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$old->id)->exists()) {
+                throw new DomainException('El plan retirado se conserva como historial. Crea un nuevo plan si lo necesitas.');
+            }
             $oldRule=$old ? json_decode($old->rule,true) : [];
             if ($oldRule['start_is_first'] ?? false) $rule['start_is_first']=true;
             if (isset($oldRule['reference_kind'])) $rule['reference_kind']=$oldRule['reference_kind'];
@@ -205,7 +208,7 @@ final class PlanningService
                 'rule'=>json_encode($rule, JSON_THROW_ON_ERROR),'document_policy'=>$v['document_policy'],
                 'active'=>(bool)$v['active'],'version'=>(int)$v['version']+1];
             if ($hasReferenceColumn) $values['initial_reference_type']=$referenceType;
-            if ($referenceType!==null && $values['anchor']>now('America/Bogota')->format('Y-m-d')) {
+            if (!$allowFutureReference && $referenceType!==null && $values['anchor']>now('America/Bogota')->format('Y-m-d')) {
                 throw new DomainException('La fecha de referencia no puede estar en el futuro.');
             }
             if ($old && ($this->db->table('sgi_activity_context')->where('plan_id',$old->id)->exists()
@@ -220,6 +223,48 @@ final class PlanningService
             else $id=$this->db->table('sgi_plans')->insertGetId($values);
             $this->audit('plan.saved',(string)$id,$actor,$old,$values,$v['reason']);
             return $id;
+        });
+    }
+
+    public function retirePlan(Guard $guard, int $elementId, int $planId, array $input): void
+    {
+        $v=Validator::make($input,['version'=>['required','integer','min:1'],'reason'=>['required','string','max:1000'],'confirm'=>['required','accepted']])->validate();
+        $reason=trim($v['reason']);
+        if ($reason==='') throw new DomainException('Indica el motivo del retiro.');
+        $this->access->authorized($guard,'sgi.plan',function ($actor) use ($guard,$elementId,$planId,$v,$reason) {
+            $this->access->actor($guard,'sgi.cancel');
+            $plan=$this->db->table('sgi_plans')->where('id',$planId)->where('element_id',$elementId)->lockForUpdate()->first();
+            abort_unless($plan,404);
+            if ((int)$plan->version!==(int)$v['version']) throw new DomainException('El plan cambió. Actualiza la página antes de continuar.');
+            if ($this->db->table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$planId)->exists()) throw new DomainException('El plan ya fue retirado.');
+            $store=new ActivityStore($this->db);
+            $schedules=$this->db->table('sgi_schedules')->where('plan_id',$planId)->orderBy('id')->lockForUpdate()->get();
+            $cancelledSchedules=0;
+            foreach ($schedules as $schedule) {
+                $active=$this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->whereNull('reversed_at')->exists();
+                if ($active) continue;
+                $activity=$this->db->table('sgi_activities')->where('occurrence_key',$schedule->occurrence_key)->lockForUpdate()->first();
+                if (!$activity) {
+                    $store->create('sgi-plan:'.$planId,['key'=>$schedule->occurrence_key,'start'=>$schedule->expected_start,
+                        'end'=>$schedule->expected_end,'precision'=>$schedule->precision],(int)$schedule->quantity);
+                } elseif ($activity->plan_reference!=='sgi-plan:'.$planId) {
+                    throw new DomainException('Una programación requiere conciliación antes de retirar el plan.');
+                }
+                $this->audit('schedule.cancelled',(string)$schedule->id,$actor,(array)$schedule,['plan_id'=>$planId,'element_id'=>$elementId],$reason);
+                $cancelledSchedules++;
+            }
+            $activities=$this->db->table('sgi_activities')->where('plan_reference','sgi-plan:'.$planId)->orderBy('id')->lockForUpdate()->get();
+            foreach ($activities as $activity) {
+                $state=new ActivityQuantities((int)$activity->original_quantity);
+                foreach ($this->db->table('sgi_quantity_events')->where('activity_id',$activity->id)->orderBy('sequence')->get() as $event) {
+                    if ($event->type==='reverse') $state->reverse($event->target_id,$event->reason);
+                    else $state->record($event->request_id,$event->type,(int)$event->quantity,$event->reason,json_decode($event->dependencies,true,512,JSON_THROW_ON_ERROR));
+                }
+                $pending=$state->totals()['pending'];
+                if ($pending>0) $store->append((int)$activity->id,(int)$activity->version,'retire-plan:'.$planId.':'.$activity->id,'cancel',$pending,$reason,$actor);
+            }
+            $this->db->table('sgi_plans')->where('id',$planId)->update(['active'=>0,'version'=>(int)$plan->version+1]);
+            $this->audit('plan.retired',(string)$planId,$actor,(array)$plan,['element_id'=>$elementId,'active'=>false,'cancelled_schedules'=>$cancelledSchedules],$reason);
         });
     }
 
@@ -459,6 +504,7 @@ final class PlanningService
                 ->leftJoin('sgi_cycle_origins as o','o.schedule_id','=','s.id')
                 ->leftJoin('sgi_executions as origin','origin.id','=','o.origin_execution_id')
                 ->whereNotIn('s.id',$this->db->table('sgi_executions')->whereNull('reversed_at')->select('schedule_id'))
+                ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('sgi_planning_audit as ca')->where('ca.action','schedule.cancelled')->whereRaw('ca.subject = CAST(s.id AS CHAR)'))
                 ->orderBy('s.scheduled_on')->orderBy('s.id')
                 ->select('s.*','origin.reversed_at as origin_reversed_at')->get();
             $result=[];$needle=mb_strtolower(trim($search),'UTF-8');
@@ -515,6 +561,8 @@ final class PlanningService
                 }
                 $schedule=$this->db->table('sgi_schedules')->where('id',$v['schedule_id'])->lockForUpdate()->first();
                 if (!$schedule || $this->db->table('sgi_executions')->where('schedule_id',$schedule->id)->whereNull('reversed_at')->exists()) throw new DomainException('La actividad no está disponible o ya fue ejecutada.');
+                if ($this->db->table('sgi_planning_audit')->where('action','schedule.cancelled')->where('subject',(string)$schedule->id)->exists()
+                    || $this->db->table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$schedule->plan_id)->exists()) throw new DomainException('La programación fue cancelada al retirar el plan.');
                 $snapshot=json_decode($schedule->snapshot,true,512,JSON_THROW_ON_ERROR);
                 $store=new ActivityStore($this->db);
                 if (isset($snapshot['cycle_window'])) {
@@ -594,6 +642,12 @@ final class PlanningService
                     if (!$target) throw new DomainException('La ejecución requiere conciliación antes de revertirse.');
                     (new ActivityStore($this->db))->append((int)$activity->id,(int)$activity->version,'reverse-execution:'.$id,'reverse',null,$reason,$actor,[],$target->request_id);
                     $this->audit('activity.reversed',(string)$id,$actor,null,['execution_id'=>$id],$reason);
+                    if ($this->db->table('sgi_planning_audit')->where('action','plan.retired')->where('subject',(string)$execution->plan_id)->exists()) {
+                        (new ActivityStore($this->db))->append((int)$activity->id,(int)$activity->version+1,'retire-reversal:'.$id,'cancel',1,'Plan retirado; cancelación tras reversión',$actor);
+                        if (!$this->db->table('sgi_planning_audit')->where('action','schedule.cancelled')->where('subject',(string)$locked->schedule_id)->exists()) {
+                            $this->audit('schedule.cancelled',(string)$locked->schedule_id,$actor,null,['plan_id'=>(int)$execution->plan_id], 'Plan retirado; cancelación tras reversión');
+                        }
+                    }
                 });
         });
     }

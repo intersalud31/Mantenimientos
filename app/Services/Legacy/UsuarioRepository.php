@@ -11,7 +11,8 @@ class UsuarioRepository
         private readonly SerialEquipoNormalizer $serialNormalizer,
         private readonly UsuarioMantenimientoResumenService $resumenService,
         private readonly PeriodicidadMantenimientoService $periodicidadService,
-        private readonly EstadoMantenimientoVigenteService $estadoVigenteService
+        private readonly EstadoMantenimientoVigenteService $estadoVigenteService,
+        private readonly AntiguedadEquipo $antiguedadEquipo
     ) {
     }
 
@@ -51,13 +52,28 @@ class UsuarioRepository
         $busqueda = trim((string) $busqueda);
         if ($busqueda !== '') {
             $busquedaNormalizada = mb_strtolower($busqueda, 'UTF-8');
-            $query->where(function ($subquery) use ($busqueda): void {
+            $terminoAntiguedad = mb_strtolower(\Illuminate\Support\Str::ascii($busqueda), 'UTF-8');
+            $etiquetas = [
+                $this->antiguedadEquipo->label(null, 'menor_un_ano'),
+                $this->antiguedadEquipo->label(null, 'un_ano_o_mas'),
+                $this->antiguedadEquipo->label(null),
+            ];
+            $buscarAntiguedad = collect($etiquetas)->contains(fn ($label) =>
+                str_contains(mb_strtolower(\Illuminate\Support\Str::ascii($label), 'UTF-8'), $terminoAntiguedad));
+            $idsAntiguedad = $buscarAntiguedad
+                ? (clone $query)->reorder()->select('u.id', 'u.fecha_adquisicion', 'u.antiguedad_declarada')->get()
+                    ->filter(fn ($row) => str_contains(mb_strtolower(\Illuminate\Support\Str::ascii(
+                        $this->antiguedadEquipo->label($row->fecha_adquisicion, $row->antiguedad_declarada)
+                    ), 'UTF-8'), $terminoAntiguedad))->pluck('id')->all()
+                : [];
+            $query->where(function ($subquery) use ($busqueda, $idsAntiguedad): void {
                 $busquedaNormalizada = mb_strtolower($busqueda, 'UTF-8');
 
                 $subquery
                     ->whereRaw('LOWER(u.nombre) LIKE ?', ['%' . $busquedaNormalizada . '%'])
                     ->orWhereRaw('LOWER(u.serial_equipo) LIKE ?', ['%' . $busquedaNormalizada . '%'])
                     ->orWhereRaw("LOWER(COALESCE(a.nombre, 'SIN AREA')) LIKE ?", ['%' . $busquedaNormalizada . '%']);
+                if ($idsAntiguedad !== []) $subquery->orWhereIn('u.id', $idsAntiguedad);
 
                 if (ctype_digit($busqueda)) {
                     $subquery->orWhereRaw('CAST(u.codigo_activo AS CHAR) LIKE ?', ['%' . $busqueda . '%']);

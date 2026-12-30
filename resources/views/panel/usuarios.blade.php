@@ -68,7 +68,7 @@
             $editarId = (int) ($usuarioEdicion['id'] ?? 0);
             $busquedaActual = $busqueda ?? '';
             $estadoUsuarioFiltro = $estadoUsuarioFiltro ?? null;
-            $placeholderUsuarios = html_entity_decode('Nombre, c&oacute;digo de activo, serial o &aacute;rea', ENT_QUOTES, 'UTF-8');
+            $placeholderUsuarios = html_entity_decode('Nombre, c&oacute;digo, serial, &aacute;rea o antig&uuml;edad', ENT_QUOTES, 'UTF-8');
             $abrirCrearUsuario = old('form_context') === 'crear_usuario';
             $fechaBaseCrear = old('fecha_ultimo_mantenimiento_base', '');
             $tipoEquipoCrear = old('tipo_equipo', 'normal');

@@ -6,9 +6,40 @@
 <section class="card panel-card" role="status"><strong>Conjunto histórico pendiente de individualización</strong>
 <p>Este registro conserva {{ $element->quantity }} unidades y sus planes históricos. Para nuevos equipos, crea un registro individual desde Cronograma. La individualización de este conjunto requiere revisión de su historial.</p></section>
 @endif
-<section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Planes de intervención</h2></div><div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Intervención</th><th>Frecuencia</th><th>Inicio</th><th>Cantidad</th><th>Estado</th></tr></thead><tbody>
-@forelse($plans->where('element_id',$element->id) as $plan)<tr><td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan->intervention] ?? $plan->intervention }}</td><td>{{ \App\Services\Sgi\PlanningOptions::label(json_decode($plan->rule,true)) }}</td><td>{{ \Carbon\Carbon::parse($plan->anchor)->format('d/m/Y') }}</td><td>{{ $plan->quantity }}</td><td>{{ $plan->active ? 'Activo' : 'Inactivo' }}</td></tr>@empty<tr><td colspan="5" class="muted">Sin plan definido.</td></tr>@endforelse
+<section class="card panel-card"><div class="panel-card-header"><h2 class="panel-section-title">Planes de intervención</h2></div><div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Intervención</th><th>Frecuencia</th><th>Inicio</th><th>Cantidad</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>
+@forelse($plans->where('element_id',$element->id) as $plan)@php($retired=$retirements->firstWhere('subject',(string)$plan->id))<tr><td>{{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$plan->intervention] ?? $plan->intervention }}</td><td>{{ \App\Services\Sgi\PlanningOptions::label(json_decode($plan->rule,true)) }}</td><td>{{ \Carbon\Carbon::parse($plan->anchor)->format('d/m/Y') }}</td><td>{{ $plan->quantity }}</td><td>{{ $retired ? 'Retirado' : ($plan->active ? 'Activo' : 'Inactivo') }}</td><td>
+@can('sgi.plan') @can('sgi.cancel') @if(!$retired)
+<button type="button" class="btn secondary" data-retire-plan data-action="{{ route('sgi.plans.retire',['id'=>$element->id,'plan'=>$plan->id]) }}" data-version="{{ $plan->version }}" data-name="{{ $plan->intervention }}">Retirar plan</button>
+@endif @endcan @endcan
+</td></tr>@empty<tr><td colspan="6" class="muted">Sin plan definido.</td></tr>@endforelse
 </tbody></table></div></section>
+@can('sgi.plan') @can('sgi.cancel')
+<div class="user-modal-shell" data-retire-modal hidden aria-hidden="true">
+    <div class="user-modal-backdrop" data-retire-close></div>
+    <div class="user-modal-panel" role="dialog" aria-modal="true" aria-labelledby="retire-plan-title" tabindex="-1">
+        <div class="user-modal-header"><h2 id="retire-plan-title" class="panel-section-title-lg">Retirar plan</h2><button type="button" class="btn btn-ghost" data-retire-close>Cerrar</button></div>
+        <p>Se retirará <strong data-retire-name></strong> y se cancelarán sus programaciones pendientes. Se conservarán las ejecuciones y constancias.</p>
+        <form method="post" data-retire-form>@csrf
+            <input type="hidden" name="version" data-retire-version>
+            <input type="hidden" name="from" value="{{ $scheduleContext['from'] ?? '' }}"><input type="hidden" name="q" value="{{ $scheduleContext['q'] ?? '' }}">
+            <label>Motivo del retiro<textarea name="reason" required maxlength="1000" rows="3"></textarea></label>
+            <label class="sgi-plan-toggle"><input type="checkbox" name="confirm" value="1" required><span>Confirmo el retiro y la cancelación de las programaciones pendientes</span></label>
+            <div class="sgi-actions"><button class="btn secondary" type="button" data-retire-close>Cancelar</button><button class="btn btn-primary" type="submit">Retirar plan</button></div>
+        </form>
+    </div>
+</div>
+<script>
+(() => {
+    const modal=document.querySelector('[data-retire-modal]'), form=modal.querySelector('[data-retire-form]'); let trigger=null;
+    const close=()=>{modal.hidden=true;modal.setAttribute('aria-hidden','true');if(trigger?.isConnected)trigger.focus();};
+    document.addEventListener('click',event=>{const button=event.target.closest('[data-retire-plan]');
+        if(button){trigger=button;form.reset();form.action=button.dataset.action;form.querySelector('[data-retire-version]').value=button.dataset.version;
+            modal.querySelector('[data-retire-name]').textContent=button.dataset.name;modal.hidden=false;modal.setAttribute('aria-hidden','false');modal.querySelector('textarea').focus();}
+        else if(event.target.closest('[data-retire-close]'))close();});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!modal.hidden)close();});
+})();
+</script>
+@endcan @endcan
 @if($schedules->isNotEmpty() || count($pending)>0)
 <section class="card panel-card"><div class="panel-card-header"><div class="panel-title-block"><h2 class="panel-section-title">Actividades pendientes</h2></div></div>
 <div class="sgi-scroll"><table class="panel-table"><thead><tr><th>Actividad</th><th>Fecha</th><th>Ubicación registrada</th><th>Acceso</th></tr></thead><tbody>
@@ -28,6 +59,10 @@
 </form></details></section>
 @endif @endcan
 <section class="card panel-card"><h2 class="panel-section-title">Observaciones e historial</h2>
+@foreach($retirements as $retirement)<article class="sgi-row"><strong>Plan retirado: {{ ['M Preventivo'=>'Mantenimiento preventivo','M Correctivo'=>'Mantenimiento correctivo'][$retirement->intervention] ?? $retirement->intervention }}</strong><p class="muted">{{ \Carbon\Carbon::parse($retirement->created_at)->timezone('America/Bogota')->format('d/m/Y H:i') }} · {{ $retirement->actor_name ?? $retirement->actor_reference }}</p><p class="sgi-note-text">{{ $retirement->reason }}</p>
+@php($cancelled=$planCancellations->get((int)$retirement->subject,collect()))
+@if($cancelled->isNotEmpty())<details><summary>Programaciones canceladas ({{ $cancelled->count() }})</summary>@foreach($cancelled as $item)<p>{{ \Carbon\Carbon::parse($item->scheduled_on)->format('d/m/Y') }} · {{ $item->actor_name ?? $item->actor_reference }} · {{ $item->reason }}</p>@endforeach</details>@endif
+</article>@endforeach
 @if($notesReady) @can('sgi.execute')
 <form method="post" action="{{ route('sgi.elements.observations.store',$element->id) }}" data-sgi-form>@csrf
 <input type="hidden" name="request_id" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="from_detail" value="1">

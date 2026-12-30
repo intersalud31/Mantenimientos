@@ -134,8 +134,10 @@ final class CycleReconciliation
                 'last_maintenance' => 'maintenance',
                 default => null,
             };
+            // A future reference anchors the plan but is not yet a historical event.
+            $knownReference=$plan->anchor!==null && $plan->anchor<=$asOf ? $plan->anchor : null;
             $result=(new CycleEventHistory())->calculate((string)$plan->element_id,$reference,$plan->anchor,$until,$rule,array_values($occurrences),$history,$asOf,
-                $referenceType==='purchase' ? $plan->anchor : null,$plan->until,$referenceType==='maintenance' ? $plan->anchor : null);
+                $referenceType==='purchase' ? $knownReference : null,$plan->until,$referenceType==='maintenance' ? $knownReference : null);
             if ($issues!==[]) {
                 $result['status']='requires_review';
                 $result['requires_review']=true;

@@ -89,6 +89,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
     Route::get('/spaces/{id}', [\App\Http\Controllers\Sgi\SpaceController::class, 'show'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.spaces.show');
     Route::post('/spaces', [\App\Http\Controllers\Sgi\SpaceController::class, 'store'])->middleware('can:sgi.plan')->name('sgi.spaces.store');
     Route::get('/space-assets/{id}', [\App\Http\Controllers\Sgi\SpaceController::class, 'element'])->whereNumber('id')->middleware('can:sgi.read')->name('sgi.spaces.element');
+    Route::post('/space-assets/{id}/plans/{plan}/retire', [\App\Http\Controllers\Sgi\SpaceController::class, 'retirePlan'])->whereNumber('id')->whereNumber('plan')->middleware(['can:sgi.plan','can:sgi.cancel'])->name('sgi.plans.retire');
     Route::post('/space-assets/{id}/remove', [\App\Http\Controllers\Sgi\SpaceController::class, 'removeAsset'])->whereNumber('id')->middleware('can:sgi.delete-asset')->name('sgi.spaces.remove');
     Route::post('/space-assets/{id}/move', [\App\Http\Controllers\Sgi\SpaceController::class, 'move'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.move');
     Route::post('/space-assets/{id}/quantity', [\App\Http\Controllers\Sgi\SpaceController::class, 'updateQuantity'])->whereNumber('id')->middleware('can:sgi.plan')->name('sgi.spaces.quantity');
@@ -97,6 +98,7 @@ Route::middleware('auth')->prefix('sgi')->group(function () {
         Route::post('/elements', [\App\Http\Controllers\Sgi\PlanningController::class, 'element'])->name('sgi.elements.save');
         Route::post('/schedule', [\App\Http\Controllers\Sgi\PlanningController::class, 'schedule'])->middleware('can:sgi.plan')->name('sgi.schedule.save');
         Route::post('/plans', [\App\Http\Controllers\Sgi\PlanningController::class, 'plan'])->name('sgi.plans.save');
+        Route::post('/plans/assign', [\App\Http\Controllers\Sgi\PlanningController::class, 'assignPlans'])->name('sgi.plans.assign');
         Route::post('/proposals', [\App\Http\Controllers\Sgi\PlanningController::class, 'propose'])->name('sgi.propose');
         Route::get('/proposals/{id}', [\App\Http\Controllers\Sgi\PlanningController::class, 'show'])->whereUuid('id')->name('sgi.proposal');
         Route::post('/proposals/{id}/rows/{key}', [\App\Http\Controllers\Sgi\PlanningController::class, 'adjust'])->whereUuid('id')->where('key','[a-f0-9]{64}')->name('sgi.adjust');
